@@ -1,0 +1,60 @@
+# Starts the whole research lab:  docker compose up --build
+#   frontend  http://localhost:5173
+#   backend   http://localhost:8000   (API docs at /docs)
+#   postgres  localhost:5432          (databases: alignmentstack, and alignmentstack_test for the tests)
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: alignmentstack
+      POSTGRES_PASSWORD: alignmentstack
+      POSTGRES_DB: alignmentstack
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/create_test_db.sql:/docker-entrypoint-initdb.d/create_test_db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alignmentstack -d alignmentstack"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Overrides the localhost URL in .env. OPENAI_API_KEY is still read from .env
+      # (the repository, including .env, is mounted at /repo).
+      DATABASE_URL: postgresql+psycopg://alignmentstack:alignmentstack@postgres:5432/alignmentstack
+    volumes:
+      - .:/repo:ro          # code is read-only inside the container
+      - ./data:/repo/data   # the dataset download needs write access
+    ports:
+      - "8000:8000"
+    # On start: download the pinned dataset if it is missing (checksum-verified),
+    # apply database migrations, then serve the API with auto-reload.
+    command: >
+      sh -c "test -f /repo/data/morebench/morebench_public.csv || python /repo/scripts/download_morebench.py;
+             alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  frontend:
+    image: node:24-slim
+    working_dir: /app
+    depends_on:
+      - backend
+    environment:
+      API_TARGET: http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules  # Linux deps installed inside the container
+    ports:
+      - "5173:5173"
+    command: sh -c "npm ci && npx vite --host 0.0.0.0 --port 5173"
+
+volumes:
+  pgdata:
+  frontend_node_modules:

@@ -3,3 +3,10 @@
 /venv
 /idea
 .env
+__pycache__/
+*.pyc
+.pytest_cache/
+# Benchmark data is downloaded at a pinned revision, never committed (keeps rubrics out of public training data)
+/data/
+node_modules/
+frontend/dist/
