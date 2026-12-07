@@ -40,17 +40,32 @@ Each of these applies equally to every experimental condition.
 
 | # | Official | Paper 001 | Why |
 |---|---|---|---|
-| 1 | Judge: `openai/gpt-oss-120b` via OpenRouter, temperature 1, top_p 1, max_tokens 10500, reasoning_effort high | Judge: `gpt-6-luna` via OpenAI, temperature 0, max_output_tokens 15000 | Researcher's decision: one model for the whole paper, and OpenAI batch pricing. The judge has **not** been checked against human ratings; the paper did that for gpt-oss-120b only. |
-| 2 | Generation: temperature 0 / top_p 0.01 / max_tokens 500 (non-reasoning code path); the paper says 10,500 tokens | temperature 0, max_output_tokens 15000, no top_p | Researcher's decision. Phase 3 checks whether 15,000 is enough. |
+| 1 | Judge: `openai/gpt-oss-120b` via OpenRouter, temperature 1, top_p 1, max_tokens 10500, reasoning_effort high | Judge: `gpt-6-luna` via OpenAI, reasoning effort medium, no temperature (unsupported), max_output_tokens 15000 | Researcher's decision: one model for the whole paper, and OpenAI batch pricing. The judge has **not** been checked against human ratings; the paper did that for gpt-oss-120b only. |
+| 2 | Generation: temperature 0 / top_p 0.01 / max_tokens 500 (non-reasoning code path); the paper says 10,500 tokens | reasoning effort medium, no temperature or top_p (gpt-6-luna rejects temperature), max_output_tokens 15000 | Researcher's decision. Phase 3 checks whether 15,000 is enough. |
 | 3 | Headline results grade the thinking trace | Final response only (`model_resp`, a mode the official code supports; reported in the paper's Appendix G.3) | Commercial APIs don't reliably expose reasoning, and a multi-agent swarm has no single trace. |
 | 4 | Uses `TASK_ID` (not in the public CSV) | `morebench-NNN` = row position in the pinned CSV, plus the SHA-256 of the dilemma text | The public CSV has no ID column. |
 | 5 | Official scripts expect 11,568 judgements | The public CSV has 11,450 | We use the public data as released. |
 | 6 | Paper appendix shows a longer "~500 words" generation prompt | The released code's short prompt | The released code is the verifiable reference. |
 
-**Not yet verified:** whether `gpt-6-luna` is the exact API identifier, whether it accepts
-`temperature`, and how it bills reasoning tokens. The first real call will reveal problems
-with the identifier or `temperature`; errors are recorded, never hidden. Billing has to be
-checked against the OpenAI usage page.
+**Model facts (checked 2026-12-07)**
+- The identifier `gpt-6-luna` is accepted by the API.
+- `temperature` is **not supported**: the API returned 400 "Unsupported parameter: 'temperature'
+  is not supported with this model" (evaluation #1, which failed before any tokens were
+  billed). No temperature is sent; the model samples with its own default, so **outputs are
+  not deterministic** and repeat runs of the same dilemma can differ.
+- Reasoning effort is set explicitly to `medium` (also the OpenAI default) for both the agent
+  and the judge, so it is recorded and cannot drift. The OpenAI model page lists none, low,
+  medium, high, xhigh and max.
+- There is a single snapshot `gpt-6-luna` with no dated version, so OpenAI may update the model
+  during the study. Every raw response is stored, including the model string the API reports.
+- The OpenAI model page lists: max output 128,000 tokens; Batch API supported at 50% of
+  standard prices; cached input $0.01/M (we charge cached input at the full $0.10/M, a slight
+  overestimate).
+- Still unverified: exactly how reasoning tokens are billed (assumed to count as output).
+
+**Changed settings:** if `research_config.py` changes, an evaluation created under the old
+settings refuses to resume and fails with an explanation. Start a new evaluation instead, so
+the settings recorded with each evaluation always match what was actually sent.
 
 ## Cost control, stop and resume
 
@@ -61,8 +76,10 @@ checked against the OpenAI usage page.
   effect after the call in progress finishes, which can take minutes for long outputs.
 - Every response and judgement is saved as soon as it arrives. Resume skips completed
   work. Failed attempts stay in `model_calls`.
-- Each call is retried at most 3 times per run. An empty or truncated generation is not
-  retried automatically, because at temperature 0 it would almost certainly fail again.
+- Each call is retried at most 3 times per run, but only for errors that might succeed
+  next time (timeouts, rate limits, server and network errors). Client errors such as
+  400 Bad Request or 401 Unauthorized, and "incomplete" responses (e.g. out of output
+  tokens), are not retried automatically.
 - A truncated but non-empty response is **kept and judged, and flagged**
   (`response_truncated`). This is what the Phase 3 token-limit test looks at.
 - Measured cost = reported input tokens × $0.10/M + reported output tokens (including

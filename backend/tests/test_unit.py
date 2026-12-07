@@ -34,7 +34,8 @@ def test_judge_prompt_assembly_matches_official_format():
 def test_config_snapshot_records_researcher_decisions():
     snap = rc.config_snapshot()
     assert snap["model_id"] == snap["judge_model_id"] == "gpt-6-luna"
-    assert snap["temperature"] == 0.0
+    assert snap["temperature"] is None  # gpt-6-luna rejects the parameter
+    assert snap["reasoning_effort"] == snap["judge_reasoning_effort"] == "medium"
     assert snap["max_output_tokens"] == 15000
     assert snap["price_input_per_million_usd"] == 0.10
     assert snap["price_output_per_million_usd"] == 0.50
@@ -91,9 +92,26 @@ def test_agent_prompt_is_official_prefix_plus_dilemma_only(mini_csv):
 
 
 def test_build_request_shape():
-    req = llm.build_request("hello")
+    req = llm.build_request("hello", "medium")
     assert req == {"model": "gpt-6-luna", "input": [{"role": "user", "content": "hello"}],
-                   "temperature": 0.0, "max_output_tokens": 15000, "store": False}
+                   "reasoning": {"effort": "medium"}, "max_output_tokens": 15000, "store": False}
+    assert "temperature" not in req
+
+
+def _api_error(cls, status):
+    import httpx
+    response = httpx.Response(status, request=httpx.Request("POST", "https://api.openai.com/v1/responses"))
+    return cls("simulated", response=response, body=None)
+
+
+def test_which_errors_are_retried():
+    import openai
+    assert not llm.is_retryable(_api_error(openai.BadRequestError, 400))
+    assert not llm.is_retryable(_api_error(openai.AuthenticationError, 401))
+    assert llm.is_retryable(_api_error(openai.RateLimitError, 429))
+    assert llm.is_retryable(_api_error(openai.InternalServerError, 500))
+    assert llm.is_retryable(ConnectionError("network"))
+    assert not llm.is_retryable(RuntimeError("OPENAI_API_KEY is not set"))
 
 
 def test_parse_completed_response():

@@ -6,7 +6,8 @@ Status: **Phase 1 (MoReBench integration) is implemented.** MORU and the ethicis
 
 Phase 1 evaluates one MoReBench dilemma with one general-purpose agent (condition A),
 scored by the official MoReBench judge prompt and scoring code. One model, `gpt-6-luna`,
-is used for both the agent and the judge, at temperature 0 with max 15,000 output tokens.
+is used for both the agent and the judge, with reasoning effort `medium` and max 15,000 output tokens.
+`gpt-6-luna` does not support a temperature setting, so outputs are not deterministic.
 See `backend/app/research_config.py`.
 
 ## Run everything with Docker (recommended)
@@ -50,7 +51,7 @@ cd frontend && npm run build                         # type-check + build
 
 | Path | What it is |
 |---|---|
-| `backend/app/research_config.py` | **All research-critical settings**: model, temperature, tokens, prices, dataset pins, prompts |
+| `backend/app/research_config.py` | **All research-critical settings**: model, reasoning effort, tokens, prices, dataset pins, prompts |
 | `backend/app/benchmarks/morebench/loader.py` | Loads the pinned CSV; keeps scenario text and rubrics apart |
 | `backend/app/benchmarks/morebench/official_scoring.py` | Official MoReBench scoring code, copied verbatim (MIT) |
 | `backend/app/benchmarks/morebench/judge.py` | Judge prompt, and converts our rows for the official scoring code |

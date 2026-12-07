@@ -26,15 +26,26 @@ def _get_client():
     return _client
 
 
-def build_request(prompt: str) -> dict:
-    """One user message and no system prompt: the same shape as the official MoReBench scripts."""
+def build_request(prompt: str, reasoning_effort: str) -> dict:
+    """One user message and no system prompt: the same shape as the official MoReBench scripts.
+    No temperature is sent: gpt-6-luna rejects it (see research_config.py)."""
     return {
         "model": rc.MODEL_ID,
         "input": [{"role": "user", "content": prompt}],
-        "temperature": rc.TEMPERATURE,
+        "reasoning": {"effort": reasoning_effort},
         "max_output_tokens": rc.MAX_OUTPUT_TOKENS,
         "store": False,
     }
+
+
+def is_retryable(exc: Exception) -> bool:
+    """False for client errors that will fail identically every time (e.g. 400 Bad
+    Request or 401 Unauthorized). True for timeouts, rate limits, server errors and
+    connection problems."""
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        return not isinstance(exc, RuntimeError)  # RuntimeError = our own config error (e.g. missing key)
+    return status in (408, 409, 429) or status >= 500
 
 
 def send_request(request: dict) -> dict:

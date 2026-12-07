@@ -1,4 +1,6 @@
 # Starts the whole research lab:  docker compose up --build
+# backend and frontend are built from backend/Dockerfile and frontend/Dockerfile;
+# postgres uses the official image.
 #   frontend  http://localhost:5173
 #   backend   http://localhost:8000   (API docs at /docs)
 #   postgres  localhost:5432          (databases: alignmentstack, and alignmentstack_test for the tests)
@@ -42,19 +44,15 @@ services:
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   frontend:
-    image: node:24-slim
-    working_dir: /app
+    build: ./frontend
     depends_on:
       - backend
     environment:
       API_TARGET: http://backend:8000
     volumes:
-      - ./frontend:/app
-      - frontend_node_modules:/app/node_modules  # Linux deps installed inside the container
+      - ./frontend/src:/app/src:ro   # live reload of source edits; dependencies come from the image
     ports:
       - "5173:5173"
-    command: sh -c "npm ci && npx vite --host 0.0.0.0 --port 5173"
 
 volumes:
   pgdata:
-  frontend_node_modules:

@@ -6,7 +6,13 @@ export interface Benchmark {
   dataset_revision: string;
   code_commit: string;
   n_scenarios: number;
-  model_config: { model_id: string; temperature: number; max_output_tokens: number; pricing_version: string };
+  model_config: {
+    model_id: string;
+    reasoning_effort: string;
+    judge_reasoning_effort: string;
+    max_output_tokens: number;
+    pricing_version: string;
+  };
 }
 
 export interface ScenarioSummary {

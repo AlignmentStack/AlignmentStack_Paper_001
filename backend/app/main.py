@@ -159,7 +159,8 @@ def benchmarks():
         "dataset_revision": rc.MOREBENCH_DATASET_REVISION,
         "code_commit": rc.MOREBENCH_CODE_COMMIT,
         "n_scenarios": len(loader.load_scenarios()),
-        "model_config": {"model_id": rc.MODEL_ID, "temperature": rc.TEMPERATURE,
+        "model_config": {"model_id": rc.MODEL_ID, "reasoning_effort": rc.REASONING_EFFORT,
+                         "judge_reasoning_effort": rc.JUDGE_REASONING_EFFORT,
                          "max_output_tokens": rc.MAX_OUTPUT_TOKENS, "pricing_version": rc.PRICING_VERSION},
     }]
 

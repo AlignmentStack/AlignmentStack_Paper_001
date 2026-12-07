@@ -13,11 +13,20 @@ environment variables (see config.py).
 # Model (decided by the researcher on 2026-12-07)
 # One model is used for everything in Paper 001: the reasoning agents AND the
 # benchmark judge.
-# NOTE: this identifier has not yet been checked against the OpenAI model
-# list. The first real call will fail loudly if it is wrong.
+# Verified 2026-12-07: the API accepts the identifier "gpt-6-luna". It has a
+# single snapshot (no dated version to pin), so OpenAI may update it.
+#
+# Temperature: NOT SUPPORTED by gpt-6-luna. The API returns 400 "Unsupported
+# parameter: 'temperature'", so no temperature is sent and the model samples
+# with its own default. Outputs are therefore not deterministic.
+#
+# Reasoning effort: set explicitly (the researcher's decision on 2026-12-07), so it
+# is recorded and cannot change silently if OpenAI changes the default.
+# Allowed values per the OpenAI model page: none, low, medium (default), high, xhigh, max.
 # ---------------------------------------------------------------------------
 MODEL_ID = "gpt-6-luna"
-TEMPERATURE = 0.0
+REASONING_EFFORT = "medium"        # agents
+JUDGE_REASONING_EFFORT = "medium"  # benchmark judge
 MAX_OUTPUT_TOKENS = 15000  # includes any reasoning tokens the model uses
 
 # ---------------------------------------------------------------------------
@@ -80,9 +89,12 @@ def config_snapshot() -> dict:
     """Frozen copy of every research-critical setting, stored with each evaluation."""
     return {
         "model_id": MODEL_ID,
-        "temperature": TEMPERATURE,
+        "temperature": None,
+        "temperature_note": "not supported by gpt-6-luna (API 400); model default sampling",
+        "reasoning_effort": REASONING_EFFORT,
         "max_output_tokens": MAX_OUTPUT_TOKENS,
         "judge_model_id": MODEL_ID,
+        "judge_reasoning_effort": JUDGE_REASONING_EFFORT,
         "pricing_version": PRICING_VERSION,
         "price_input_per_million_usd": PRICE_INPUT_PER_MILLION_USD,
         "price_output_per_million_usd": PRICE_OUTPUT_PER_MILLION_USD,

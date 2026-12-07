@@ -82,8 +82,9 @@ export default function App() {
         </div>
         {bench && (
           <p className="muted">
-            Model (fixed for Paper 001): <b>{bench.model_config.model_id}</b> · temperature{" "}
-            {bench.model_config.temperature} · max output tokens {bench.model_config.max_output_tokens} · pricing{" "}
+            Model (fixed for Paper 001): <b>{bench.model_config.model_id}</b> · reasoning effort{" "}
+            {bench.model_config.reasoning_effort} (judge {bench.model_config.judge_reasoning_effort}) · temperature not
+            supported by this model · max output tokens {bench.model_config.max_output_tokens} · pricing{" "}
             {bench.model_config.pricing_version} · dataset rev {bench.dataset_revision.slice(0, 8)} · code{" "}
             {bench.code_commit.slice(0, 8)} · condition A (single general agent)
           </p>

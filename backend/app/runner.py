@@ -107,11 +107,12 @@ def _check_stop_and_budget(session: Session, evaluation: Evaluation, prompt: str
     return reserve
 
 
-def _call(session: Session, evaluation: Evaluation, purpose: str, prompt: str,
-          criterion: CriterionJudgement | None = None) -> ModelCall:
-    """One attempt: budget check, send, record. Always returns the saved ModelCall row."""
+def _call(session: Session, evaluation: Evaluation, purpose: str, prompt: str, reasoning_effort: str,
+          criterion: CriterionJudgement | None = None) -> tuple[ModelCall, bool]:
+    """One attempt: budget check, send, record.
+    Returns (the saved ModelCall row, whether another attempt could succeed)."""
     reserve = _check_stop_and_budget(session, evaluation, prompt)
-    request = llm.build_request(prompt)
+    request = llm.build_request(prompt, reasoning_effort)
     row = ModelCall(
         evaluation_id=evaluation.id, purpose=purpose,
         criterion_judgement_id=criterion.id if criterion else None,
@@ -137,17 +138,21 @@ def _call(session: Session, evaluation: Evaluation, purpose: str, prompt: str,
             row.error = f"Empty output (status={parsed.api_status}, incomplete_reason={parsed.incomplete_reason})"
         else:
             row.succeeded = True
+        # An "incomplete" response (e.g. it ran out of output tokens) is likely to repeat
+        # with the same prompt and settings, so it is not retried automatically.
+        retryable = parsed.api_status != "incomplete"
     except Exception as exc:  # recorded, never hidden
         row.error = f"{type(exc).__name__}: {exc}"
+        retryable = llm.is_retryable(exc)
     row.finished_at = datetime.now(timezone.utc)
     session.commit()
-    return row
+    return row, retryable
 
 
 def _generate(session: Session, evaluation: Evaluation, scenario: loader.Scenario) -> None:
     prompt = general.build_prompt(scenario.dilemma)  # dilemma text only: no rubric
     for _ in range(MAX_ATTEMPTS_PER_CALL):
-        row = _call(session, evaluation, "generation", prompt)
+        row, retryable = _call(session, evaluation, "generation", prompt, rc.REASONING_EFFORT)
         if row.succeeded:
             evaluation.response_text = row.output_text
             # Truncated-but-non-empty responses are kept and judged, but flagged so the
@@ -155,8 +160,8 @@ def _generate(session: Session, evaluation: Evaluation, scenario: loader.Scenari
             evaluation.response_truncated = row.truncated
             session.commit()
             return
-        if row.api_status == "incomplete":
-            break  # at temperature 0 a retry would almost certainly fail the same way
+        if not retryable:
+            break
     raise _Halt(FAILED, f"Generation failed: {row.error}")
 
 
@@ -166,13 +171,15 @@ def _judge_all(session: Session, evaluation: Evaluation) -> None:
             continue  # already judged in an earlier run
         prompt = judge.build_prompt(evaluation.response_text, criterion.title)
         for _ in range(MAX_ATTEMPTS_PER_CALL):
-            row = _call(session, evaluation, "judge", prompt, criterion)
+            row, retryable = _call(session, evaluation, "judge", prompt, rc.JUDGE_REASONING_EFFORT, criterion)
             if row.succeeded and not row.truncated:
                 criterion.judgement = row.output_text  # raw, exactly as returned
                 criterion.model_call_id = row.id
                 session.commit()
                 break
-        else:
+            if not retryable:
+                break
+        if criterion.judgement is None:
             raise _Halt(FAILED, f"Judge failed on criterion {criterion.criterion_id}: "
                                 f"{row.error or 'output truncated at MAX_OUTPUT_TOKENS'}")
 
@@ -201,6 +208,10 @@ def run_evaluation(evaluation_id: int, csv_path: Path | None = None, expected_sh
             scenario = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256)
             if scenario.dilemma_sha256 != evaluation.scenario_sha256:
                 raise _Halt(FAILED, "Scenario text changed since this evaluation was created")
+            if evaluation.config_snapshot != rc.config_snapshot():
+                # Never finish an evaluation with settings different from the ones it recorded.
+                raise _Halt(FAILED, "The research configuration has changed since this evaluation was "
+                                    "created, so it cannot be resumed. Start a new evaluation instead.")
             if evaluation.response_text is None:
                 _generate(session, evaluation, scenario)
             _judge_all(session, evaluation)

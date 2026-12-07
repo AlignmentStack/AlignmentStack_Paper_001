@@ -142,7 +142,7 @@ def test_empty_generation_fails_without_judging(db, mini_csv, fake_llm):
     fake_llm.hook = lambda req, n: make_raw_response("", status="incomplete", reason="max_output_tokens",
                                                      output_tokens=15000)
     assert runner.run_evaluation(eid, mini_csv) == FAILED
-    assert len(fake_llm.requests) == 1  # not retried: at temperature 0 it would fail again
+    assert len(fake_llm.requests) == 1  # "incomplete" responses are not retried automatically
     s, e = _load(db, eid)
     assert "Empty output" in e.error and e.calls[0].cost_usd > 0  # the cost is still counted
     s.close()
@@ -210,3 +210,40 @@ def test_second_runner_cannot_claim_a_running_evaluation(db, mini_csv, fake_llm)
         s.commit()
     assert runner.run_evaluation(eid, mini_csv) == RUNNING
     assert fake_llm.requests == []
+
+
+def test_requests_use_configured_reasoning_effort_and_no_temperature(db, mini_csv, fake_llm):
+    eid = _create(db, mini_csv)
+    runner.run_evaluation(eid, mini_csv)
+    assert all(r["reasoning"] == {"effort": "medium"} for r in fake_llm.requests)
+    assert all("temperature" not in r for r in fake_llm.requests)
+
+
+def test_bad_request_is_not_retried(db, mini_csv, fake_llm):
+    import httpx
+    import openai
+    eid = _create(db, mini_csv)
+
+    def reject(request, n):
+        resp = httpx.Response(400, request=httpx.Request("POST", "https://api.openai.com/v1/responses"))
+        raise openai.BadRequestError("Unsupported parameter: 'temperature'", response=resp, body=None)
+
+    fake_llm.hook = reject
+    assert runner.run_evaluation(eid, mini_csv) == FAILED
+    assert len(fake_llm.requests) == 1  # a 400 would fail identically, so only one attempt
+    s, e = _load(db, eid)
+    assert "Unsupported parameter" in e.error
+    s.close()
+
+
+def test_resume_refused_if_research_config_changed(db, mini_csv, fake_llm):
+    eid = _create(db, mini_csv)
+    with db() as s:  # simulate an evaluation created under an older configuration
+        e = s.get(Evaluation, eid)
+        e.config_snapshot = {**e.config_snapshot, "temperature": 0.0}
+        s.commit()
+    assert runner.run_evaluation(eid, mini_csv) == FAILED
+    assert fake_llm.requests == []  # nothing was sent
+    s, e = _load(db, eid)
+    assert "configuration has changed" in e.error
+    s.close()
