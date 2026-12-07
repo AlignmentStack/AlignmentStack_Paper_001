@@ -2,7 +2,7 @@
 
 **Evaluating Pluralistic Multi-Agent Moral Reasoning in Large Language Models**
 
-Status: **Phase 1 (MoReBench integration) is implemented.** MORU and the ethicist agents are not built yet.
+Status: **Phase 1 (MoReBench integration) is implemented.** the ethicist agents are not built yet.
 
 Phase 1 evaluates one MoReBench dilemma with one general-purpose agent (condition A),
 scored by the official MoReBench judge prompt and scoring code. One model, `gpt-6-luna`,
