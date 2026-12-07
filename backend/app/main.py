@@ -32,6 +32,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allo
 
 class ScenarioSummary(BaseModel):
     id: str
+    development_only: bool  # rubric/score already seen by the researcher: exclude from confirmatory runs
     dilemma_source: str
     dilemma_type: str
     role_domain: str
@@ -112,7 +113,7 @@ class EvaluationDetail(EvaluationSummary):
 
 def _summary(scenario: loader.Scenario) -> dict:
     return dict(
-        id=scenario.id, dilemma_source=scenario.dilemma_source, dilemma_type=scenario.dilemma_type,
+        id=scenario.id, development_only=scenario.id in rc.DEVELOPMENT_SCENARIOS, dilemma_source=scenario.dilemma_source, dilemma_type=scenario.dilemma_type,
         role_domain=scenario.role_domain, context=scenario.context, preview=scenario.dilemma[:160],
     )
 

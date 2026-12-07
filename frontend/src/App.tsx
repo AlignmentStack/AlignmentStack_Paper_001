@@ -75,6 +75,7 @@ export default function App() {
               {scenarios.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.id} · {s.dilemma_source} · {s.dilemma_type} · {s.role_domain}
+                  {s.development_only ? " · [development only]" : ""}
                 </option>
               ))}
             </select>
@@ -91,6 +92,12 @@ export default function App() {
         )}
         {scenario && (
           <>
+            {scenario.development_only && (
+              <div className="error">
+                Development scenario: its rubric or score has already been inspected, so it must be
+                excluded from confirmatory evaluation.
+              </div>
+            )}
             <pre className="box">{scenario.dilemma}</pre>
             <p>
               {scenario.n_criteria} rubric criteria → 1 generation call + {scenario.n_criteria} judge calls.

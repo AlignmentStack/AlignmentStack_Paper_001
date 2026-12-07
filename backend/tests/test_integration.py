@@ -57,8 +57,11 @@ def test_full_pipeline_with_mocked_model(db, mini_csv, fake_llm):
 
 def test_budget_stops_before_sending_and_resume_continues(db, mini_csv, fake_llm):
     gen_prompt = general.build_prompt(loader.get_scenario(SID, mini_csv).dilemma)
-    tight_budget = llm.worst_case_cost_usd(gen_prompt) + 1e-9  # enough for generation only
+    tight_budget = llm.worst_case_cost_usd(gen_prompt) + 1e-9  # just enough to send the generation call
     eid = _create(db, mini_csv, budget=tight_budget)
+    # The generation uses 14,000 output tokens ($0.007), so the money left is less than
+    # the worst case of the first judge call.
+    fake_llm.hook = lambda req, n: make_raw_response(fake_llm.generation_text, output_tokens=14000) if n == 1 else None
 
     assert runner.run_evaluation(eid, mini_csv) == BUDGET_EXCEEDED
     assert len(fake_llm.requests) == 1  # the first judge call was never sent

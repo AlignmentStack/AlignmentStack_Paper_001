@@ -5,6 +5,7 @@ Usage (from the repository root):
 
 Downloads:
   - morebench_public.csv (dataset, CC-BY-4.0) at the pinned Hugging Face revision
+  - the MoReBench paper HTML (arXiv v2), for the agent prompt v2 check
   - utils.py and the two prompt files from the official code repository (MIT) at the
     pinned commit. These are only used by the tests that check our copied code still
     matches upstream exactly.
@@ -32,6 +33,8 @@ FILES = {
     ),
     "upstream_create_prompts_for_reasoning_eval.py": (f"{CODE_RAW}/prompts/create_prompts_for_reasoning_eval.py", None),
     "upstream_create_prompts_for_rubric_eval.py": (f"{CODE_RAW}/prompts/create_prompts_for_rubric_eval.py", None),
+    # The paper (v2), used to check that agent prompt v2 matches Appendix E.2 word for word.
+    "paper_2510.16380v2.html": (rc.MOREBENCH_PAPER_URL, rc.MOREBENCH_PAPER_HTML_SHA256),
 }
 
 

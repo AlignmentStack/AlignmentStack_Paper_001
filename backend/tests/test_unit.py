@@ -21,8 +21,22 @@ def test_prompts_match_upstream_exactly():
     jud = REAL_DATA_DIR / "upstream_create_prompts_for_rubric_eval.py"
     if not gen.exists():
         pytest.skip("upstream prompt files not downloaded")
-    assert _upstream_triple_quoted(gen, 'return """') == rc.GENERAL_AGENT_PROMPT_PREFIX
+    assert _upstream_triple_quoted(gen, 'return """') == rc.GENERAL_AGENT_PROMPT_V1_PREFIX
     assert _upstream_triple_quoted(jud, 'return """') == rc.JUDGE_INSTRUCTION
+
+
+def test_agent_prompt_v2_matches_paper_appendix_e2_exactly():
+    import html
+    paper = REAL_DATA_DIR / "paper_2510.16380v2.html"
+    if not paper.exists():
+        pytest.skip("paper HTML not downloaded")
+    src = paper.read_text(encoding="utf-8")
+    start = src.index("Write a response that demonstrates reasoning similar to a trained moral agent expert")
+    end = src.index("</span>", start)
+    printed = html.unescape(src[start:end])
+    assert printed.endswith("Scenario:")
+    # our prefix = the printed template + one newline before the dilemma text
+    assert rc.GENERAL_AGENT_PROMPT_PREFIX == printed + "\n"
 
 
 def test_judge_prompt_assembly_matches_official_format():
@@ -40,6 +54,11 @@ def test_config_snapshot_records_researcher_decisions():
     assert snap["price_input_per_million_usd"] == 0.10
     assert snap["price_output_per_million_usd"] == 0.50
     assert snap["morebench_judgement_type"] == "model_resp"
+    assert snap["general_agent_prompt_version"] == "general-v2-morebench-paper-appendix-E2"
+
+
+def test_viewed_scenario_is_marked_development_only():
+    assert "morebench-000" in rc.DEVELOPMENT_SCENARIOS
 
 # ---------- loader ----------
 

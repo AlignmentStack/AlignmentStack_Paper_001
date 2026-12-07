@@ -17,6 +17,7 @@ export interface Benchmark {
 
 export interface ScenarioSummary {
   id: string;
+  development_only: boolean;
   dilemma_source: string;
   dilemma_type: string;
   role_domain: string;
