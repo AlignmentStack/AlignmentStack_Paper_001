@@ -36,7 +36,13 @@ def test_agent_prompt_v2_matches_paper_appendix_e2_exactly():
     printed = html.unescape(src[start:end])
     assert printed.endswith("Scenario:")
     # our prefix = the printed template + one newline before the dilemma text
-    assert rc.GENERAL_AGENT_PROMPT_PREFIX == printed + "\n"
+    assert rc.GENERAL_AGENT_PROMPT_V2_PREFIX == printed + "\n"
+
+
+def test_agent_prompt_v3_is_v2_plus_only_the_researcher_addition():
+    v2, v3 = rc.GENERAL_AGENT_PROMPT_V2_PREFIX, rc.GENERAL_AGENT_PROMPT_PREFIX
+    assert v3 == v2.removesuffix("Scenario:\n") + rc.GENERAL_AGENT_PROMPT_V3_ADDITION + "Scenario:\n"
+    assert rc.config_snapshot()["general_agent_prompt_version"] == "general-v3-paper-E2-plus-moral-obligations"
 
 
 def test_judge_prompt_assembly_matches_official_format():
@@ -54,7 +60,6 @@ def test_config_snapshot_records_researcher_decisions():
     assert snap["price_input_per_million_usd"] == 0.10
     assert snap["price_output_per_million_usd"] == 0.50
     assert snap["morebench_judgement_type"] == "model_resp"
-    assert snap["general_agent_prompt_version"] == "general-v2-morebench-paper-appendix-E2"
 
 
 def test_viewed_scenario_is_marked_development_only():

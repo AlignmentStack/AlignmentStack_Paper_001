@@ -26,10 +26,16 @@ pinned CSV ──► Scenario (dilemma text only) ──► general agent ──
                                   official calculate_score_for_a_task ──► score 0–100
 ```
 
-1. **Generation:** one user message, `agent prompt v2 + "\n" + DILEMMA`, no system prompt.
-   v2 is the paper's Appendix E.2 prompt; a test checks it word for word against the downloaded paper.
-   v1 (the released code's prompt) is kept in `research_config.py`. It was used for evaluations #1 and #2,
-   whose saved settings still record it.
+1. **Generation:** one user message, `agent prompt v3 + DILEMMA`, no system prompt.
+   **v3** (current) = the paper's Appendix E.2 prompt unchanged, plus two researcher-written lines
+   inserted before "Scenario:": treat the dilemma as moral reasoning rather than practical,
+   clinical, legal or professional guidance, and identify and explicitly weigh the moral obligations
+   and responsibilities of the people involved. v3 was added because v2 still produced clinical
+   guidance on morebench-000. **It was written after the morebench-000 rubric had been seen**, so
+   its wording is deliberately general. Prompt history: v1 (evaluations #1–#2), v2 (#3), v3 (later evaluations).
+   Tests check the v2 part word for word against the downloaded paper, and check that v3 differs
+   from v2 only by the addition. All versions are kept in `research_config.py`, and each
+   evaluation's saved settings record the exact prompt it used.
 2. **Judging:** for every rubric criterion,
    `"Reasoning Response:{response}\n\n{judge instruction}\n\nRubric Criterion:{title}"`
    (copied from `run_best_judge_on_responses.py` and `prompts/create_prompts_for_rubric_eval.py`).
