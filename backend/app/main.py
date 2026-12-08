@@ -64,7 +64,7 @@ class RejudgeEvaluation(BaseModel):
 
 
 class CreateRun(BaseModel):
-    scenario_ids: list[str] | None = None  # None = all eligible (non-development) dilemmas
+    scenario_ids: list[str] | None = None  # None = all 500 dilemmas, development-only ones included
     budget_usd: float = Field(gt=0, le=50)
     chunk_size: int = Field(default=50, ge=1, le=500)
     allow_development: bool = False

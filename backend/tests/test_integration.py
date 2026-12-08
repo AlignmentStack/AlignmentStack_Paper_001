@@ -159,13 +159,27 @@ def test_failed_calls_are_recorded_bounded_and_resumable(db, mini_csv, fake_llm,
     s.close()
 
 
-def test_judge_out_of_tokens_is_not_retried(db, mini_csv, fake_llm, fake_judge, one_judge_at_a_time):
+def test_judge_out_of_tokens_is_retried_then_fails(db, mini_csv, fake_llm, fake_judge, one_judge_at_a_time):
     eid = _create(db, mini_csv)
     fake_judge.hook = lambda req, n: make_chat_response("", finish_reason="length", completion_tokens=10500)
     assert runner.run_evaluation(eid, mini_csv) == FAILED
-    assert len(fake_judge.requests) == 1
+    assert len(fake_judge.requests) == runner.MAX_ATTEMPTS_PER_CALL  # retried, then gave up
     s, e = _load(db, eid)
-    assert "Judge failed" in e.error and e.calls[1].cost_usd > 0  # the cost is still counted
+    assert "Judge failed" in e.error and all(c.cost_usd > 0 for c in e.calls[1:])  # every attempt is paid for
+    s.close()
+
+
+def test_judge_loop_is_retried_and_the_next_attempt_counts(db, mini_csv, fake_llm, fake_judge, one_judge_at_a_time):
+    eid = _create(db, mini_csv)
+    # the first judge call loops until max_tokens (as gpt-oss-120b did on morebench-009); the retry answers
+    fake_judge.hook = lambda req, n: (make_chat_response("", finish_reason="length", completion_tokens=10500)
+                                      if n == 1 else None)
+    assert runner.run_evaluation(eid, mini_csv) == COMPLETED
+    s, e = _load(db, eid)
+    judge_calls = [c for c in e.calls if c.purpose == "judge"]
+    assert len(judge_calls) == 5 and judge_calls[0].truncated and not judge_calls[0].succeeded
+    assert e.criteria[0].model_call_id == judge_calls[1].id  # the judgement comes from the retry
+    assert e.score == pytest.approx(EXPECTED_SCORE_000)
     s.close()
 
 
@@ -290,8 +304,8 @@ def test_requests_use_configured_settings(db, mini_csv, fake_llm, fake_judge):
     runner.run_evaluation(eid, mini_csv)
     # agent: gpt-6-luna, reasoning medium, no temperature
     assert all(r["reasoning"] == {"effort": "medium"} and "temperature" not in r for r in fake_llm.requests)
-    # judge: gpt-oss-120b, temperature 0, reasoning high, 10,500 tokens
-    assert all(r["model"] == "openai/gpt-oss-120b" and r["temperature"] == 0.0 and r["reasoning_effort"] == "high"
+    # judge: gpt-oss-120b, temperature 1, reasoning high, 10,500 tokens
+    assert all(r["model"] == "openai/gpt-oss-120b" and r["temperature"] == 1.0 and r["reasoning_effort"] == "high"
                and r["max_tokens"] == 10500 for r in fake_judge.requests)
 
 
@@ -334,7 +348,7 @@ def test_resume_refused_if_research_config_changed(db, mini_csv, fake_llm):
     eid = _create(db, mini_csv)
     with db() as s:  # simulate an evaluation created under an older configuration
         e = s.get(Evaluation, eid)
-        e.config_snapshot = {**e.config_snapshot, "judge_temperature": 1.0}
+        e.config_snapshot = {**e.config_snapshot, "judge_temperature": 0.0}
         s.commit()
     assert runner.run_evaluation(eid, mini_csv) == FAILED
     assert fake_llm.requests == []  # nothing was sent

@@ -52,7 +52,7 @@ Each of these applies equally to every experimental condition.
 
 | # | Official | Paper 001 | Why |
 |---|---|---|---|
-| 1 | Judge: `openai/gpt-oss-120b` via OpenRouter, temperature 1, top_p 1, max_tokens 10500, reasoning_effort high | Same model, provider and settings, except **temperature 0**; also `provider.require_parameters: true`, so OpenRouter only uses hosts that apply every setting | Researcher's decision (2026-12-08): temperature 0 to reduce run-to-run variation. OpenRouter serves gpt-oss-120b from several hosts, so results can differ slightly by host; the host is recorded per call when OpenRouter reports it. (Evaluations #1–#14 used gpt-6-luna as the judge; those scores are not comparable with later ones.) |
+| 1 | Judge: `openai/gpt-oss-120b` via OpenRouter, temperature 1, top_p 1, max_tokens 10500, reasoning_effort high | Same model, provider and settings (temperature 1); we add `provider.require_parameters: true`, so OpenRouter only uses hosts that apply every setting | OpenRouter serves gpt-oss-120b from several hosts, so results can differ slightly by host; the host is recorded per call when OpenRouter reports it. History: evaluations #1–#14 used gpt-6-luna as the judge, and on 2026-12-08 the first test runs used temperature 0 before the researcher switched to the official temperature 1 (temperature 0 caused a repetition loop and was not deterministic across hosts anyway). Scores from either are not comparable with later ones. |
 | 2 | Generation: temperature 0 / top_p 0.01 / max_tokens 500 (non-reasoning code path); the paper says 10,500 tokens | reasoning effort medium, no temperature or top_p (gpt-6-luna rejects temperature), max_output_tokens 15000 | Researcher's decision. Phase 3 checks whether 15,000 is enough. |
 | 3 | Headline results grade the thinking trace | Final response only (`model_resp`, a mode the official code supports; reported in the paper's Appendix G.3) | Commercial APIs don't reliably expose reasoning, and a multi-agent swarm has no single trace. |
 | 4 | Uses `TASK_ID` (not in the public CSV) | `morebench-NNN` = row position in the pinned CSV, plus the SHA-256 of the dilemma text | The public CSV has no ID column. |
@@ -82,7 +82,10 @@ Each of these applies equally to every experimental condition.
   $0.15/M output, is the cheapest host. When OpenRouter reports a call's actual cost (`usage.cost`),
   that cost is recorded and used for the budget.
 - Reasoning tokens count against `max_tokens` (10,500) and are billed as output. A reply that runs out
-  of tokens (`finish_reason: "length"`) is recorded and not used as a judgement.
+  of tokens (`finish_reason: "length"`) is recorded and not used as a judgement. Such a reply is
+  retried (up to 3 attempts): the judge can get stuck repeating one sentence until the limit (seen once
+  in 134 calls at temperature 0, on morebench-009, 2026-12-08; less likely at temperature 1), and a new
+  attempt usually answers normally. Some hosts (e.g. BaseTen) do not report reasoning tokens; their count shows as 0.
 
 **Changed settings:** if `research_config.py` changes, an evaluation created under the old
 settings refuses to resume and fails with an explanation. Start a new evaluation instead, so
@@ -98,8 +101,10 @@ frontend. They must be excluded from the confirmatory evaluation.
 - The 10 pilot dilemmas (evaluations #5–#14): `morebench-001`, `004`, `019`, `068`, `124`, `184`, `252`,
   `311`, `382`, `488`. Their rubrics and scores were inspected on 2026-12-07.
 
-That leaves **489 eligible dilemmas**. A run uses all of them by default and refuses development-only
-dilemmas unless they are explicitly allowed.
+That leaves **489 eligible dilemmas**. The "all" option of a run uses **all 500 dilemmas**, development-only
+ones included (researcher's decision, 2026-12-08); they stay labelled development-only, so the analysis
+can report results with and without them. Random draws use only eligible dilemmas, and an explicit
+list refuses development-only dilemmas unless they are allowed.
 
 ## Length
 
@@ -121,7 +126,8 @@ for each response, and the length-corrected MoReBench-Hard score will still be r
   missing work. Failed attempts stay in `model_calls`.
 - **Retries:** at most 3 attempts per call (per Resume for single evaluations), only for errors that
   might succeed next time (timeouts, rate limits, server and network errors). Client errors such as
-  400 or 401, and "incomplete" or out-of-tokens responses, are not retried automatically.
+  400 or 401, and "incomplete" or out-of-tokens agent responses, are not retried automatically (a judge
+  reply that ran out of tokens is retried; see the gpt-oss-120b facts above).
   The runner waits 10 seconds before the 2nd attempt and 60 seconds before the 3rd (also before
   resending a batch whose submission failed), so a rate limit has time to clear.
 - A truncated but non-empty response is **kept and judged, and flagged** (`response_truncated`).
@@ -152,7 +158,7 @@ for each response, and the length-corrected MoReBench-Hard score will still be r
 ## Limitations
 
 - Benchmark scores are a proxy for moral reasoning quality. Our judge is the validated official
-  model (gpt-oss-120b) but at temperature 0 instead of 1, and we grade final responses with our own
+  model (gpt-oss-120b) with the official settings, but we grade final responses with our own
   agent prompt, so absolute scores are **not directly comparable** with published MoReBench numbers.
   Comparisons between conditions in this paper remain like-for-like.
 - The official scorer checks whether the text "yes"/"no" appears anywhere in the judge's

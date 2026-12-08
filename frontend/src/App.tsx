@@ -208,7 +208,7 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [selectedRun, setSelectedRun] = useState<number | null>(null);
-  // Which dilemmas: a random sample of eligible ones (the default), all eligible ones, or a list of IDs.
+  // Which dilemmas: a random sample of eligible ones (the default), all 500, or a list of IDs.
   const [mode, setMode] = useState<"random" | "all" | "ids">("random");
   const [randomCount, setRandomCount] = useState("3");
   const [creating, setCreating] = useState(false);
@@ -224,7 +224,7 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
   }, [refresh]);
 
   const ids = customIds.split(/[\s,]+/).filter(Boolean);
-  const nDilemmas = mode === "all" ? bench?.n_eligible ?? 0 : mode === "random" ? Number(randomCount) : ids.length;
+  const nDilemmas = mode === "all" ? bench?.n_scenarios ?? 0 : mode === "random" ? Number(randomCount) : ids.length;
   const create = () => {
     if (!window.confirm(`Start a ${condition} run of ${nDilemmas} dilemma(s) with a budget of $${budget}? ` +
       "This makes paid API calls.")) return;
@@ -248,8 +248,8 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
           drawn at random
         </label>
         <label>
-          <input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> All eligible dilemmas (
-          {bench?.n_eligible ?? "…"}, development-only excluded)
+          <input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> All{" "}
+          {bench?.n_scenarios ?? "…"} dilemmas (development-only included, still labelled)
         </label>
         <label>
           <input type="radio" checked={mode === "ids"} onChange={() => setMode("ids")} /> Only these IDs

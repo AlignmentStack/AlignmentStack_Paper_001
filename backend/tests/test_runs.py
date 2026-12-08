@@ -69,12 +69,13 @@ def test_full_run_in_chunks(db, mini_csv, fake_batch, fake_judge):
     s.close()
 
 
-def test_all_eligible_excludes_development_dilemmas(db, mini_csv, monkeypatch):
+def test_all_dilemmas_run_includes_development_ones(db, mini_csv, monkeypatch):
     monkeypatch.setattr(rc, "DEVELOPMENT_SCENARIOS", {"morebench-000": "seen"})
-    assert run_runner.eligible_scenario_ids(mini_csv) == ["morebench-001"]
+    assert run_runner.eligible_scenario_ids(mini_csv) == ["morebench-001"]  # random draws still skip it
     with db() as s:
         run = run_runner.create_run(s, None, 1.0, 50, csv_path=mini_csv)
-        assert run.scenario_ids == ["morebench-001"]
+        assert run.scenario_ids == ["morebench-000", "morebench-001"]  # every dilemma in the dataset
+        # an explicit list still refuses development-only dilemmas unless they are allowed
         with pytest.raises(ValueError, match="Development-only"):
             run_runner.create_run(s, ["morebench-000"], 1.0, 50, csv_path=mini_csv)
 
@@ -241,7 +242,7 @@ def test_run_refuses_to_resume_after_config_change(db, mini_csv, fake_batch, fak
     run_id = _create(db, mini_csv)
     with db() as s:
         run = s.get(Run, run_id)
-        run.config_snapshot = {**run.config_snapshot, "judge_temperature": 1.0}
+        run.config_snapshot = {**run.config_snapshot, "judge_temperature": 0.0}
         s.commit()
     assert _loop(run_id, mini_csv) == FAILED
     assert fake_batch.batches == {}
@@ -274,6 +275,7 @@ def client(db, monkeypatch):
 
 def test_runs_api(client, fake_batch, fake_judge):
     assert client.get("/benchmarks").json()[0]["n_eligible"] == 489
+    assert client.get("/benchmarks").json()[0]["n_scenarios"] == 500
 
     bad = client.post("/runs", json={"scenario_ids": ["morebench-000"], "budget_usd": 1.0})
     assert bad.status_code == 422 and "Development-only" in bad.text

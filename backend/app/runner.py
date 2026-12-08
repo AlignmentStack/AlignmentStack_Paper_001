@@ -273,7 +273,11 @@ def judge_pending(evaluation_ids: list[int]) -> None:
                     criterion.model_call_id = row.id
                     session.commit()
                     return
-                if not retryable:
+                # A judge reply that ran out of tokens is retried: gpt-oss-120b
+                # occasionally loops, repeating one sentence until max_tokens, and a new attempt
+                # (often on another OpenRouter host) usually answers normally. Truncated agent
+                # responses are still not retried (they are kept and flagged instead).
+                if not retryable and not row.truncated:
                     break
             halt_all(_Halt(FAILED, f"Judge failed on criterion {criterion.criterion_id} of {evaluation.scenario_id}: "
                                    f"{row.error or 'output truncated at the judge max tokens'}"))

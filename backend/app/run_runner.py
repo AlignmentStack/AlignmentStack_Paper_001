@@ -83,8 +83,9 @@ def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: flo
                csv_path: Path | None = None, expected_sha256: str | None = None,
                condition: str = rc.CONDITION_A, random_count: int | None = None,
                random_seed: int | None = None) -> Run:
-    """scenario_ids None = all eligible dilemmas. Development-only dilemmas are refused
-    unless allow_development is True. A run is one condition (A, or an ethicist B-F).
+    """scenario_ids None = ALL 500 dilemmas, development-only ones included (researcher's decision,
+    2026-12-08; they stay labelled development-only, so analysis can still separate them).
+    An explicit list refuses development-only dilemmas unless allow_development is True. A run is one condition (A, or an ethicist B-F).
     random_count: draw that many dilemmas at random from the eligible ones instead; the seed
     (chosen here unless given) is stored with the run so the draw can be reproduced."""
     agents.check_condition_allowed(condition)
@@ -95,7 +96,8 @@ def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: flo
     else:
         random_seed = None
     if scenario_ids is None:
-        scenario_ids = eligible_scenario_ids(csv_path, expected_sha256)
+        scenario_ids = [s.id for s in loader.load_scenarios(csv_path, expected_sha256)]
+        allow_development = True
     if not scenario_ids:
         raise ValueError("No dilemmas selected")
     if len(set(scenario_ids)) != len(scenario_ids):

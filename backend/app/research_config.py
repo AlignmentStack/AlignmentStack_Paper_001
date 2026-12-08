@@ -34,15 +34,19 @@ MAX_OUTPUT_TOKENS = 15000  # includes any reasoning tokens the model uses
 # It is called through OpenRouter (as in the official code), in real time: OpenRouter
 # has no batch API for it. Official settings (upstream utils.get_judge_response):
 # temperature 1, top_p 1, max_tokens 10500, reasoning_effort "high".
-# Paper 001 uses temperature 0 instead of 1 (researcher's decision, to reduce run-to-run
-# variation; this is a documented deviation). Everything else matches the official call.
+# Paper 001 uses the official settings, including temperature 1 (researcher's decision,
+# 2026-12-08). From earlier on 2026-12-08 temperature 0 was used; it was dropped because
+# (a) it is not the setting MoReBench validated, (b) OpenAI recommends temperature 1 for
+# gpt-oss, (c) at 0 the judge got stuck repeating one sentence until max_tokens
+# (morebench-009), and (d) it did not make results deterministic anyway, since OpenRouter
+# serves the model from several hosts. Judgements made at temperature 0 are not comparable.
 # JUDGE_PROVIDER_ROUTING: OpenRouter only routes to hosts that support every parameter we
-# send (so temperature 0 and reasoning effort are never silently ignored). The host that
+# send (so temperature and reasoning effort are never silently ignored). The host that
 # served each call is recorded when OpenRouter reports it.
 # ---------------------------------------------------------------------------
 JUDGE_API = "openrouter"
 JUDGE_MODEL_ID = "openai/gpt-oss-120b"
-JUDGE_TEMPERATURE = 0.0
+JUDGE_TEMPERATURE = 1.0
 JUDGE_TOP_P = 1.0
 JUDGE_REASONING_EFFORT = "high"
 JUDGE_MAX_OUTPUT_TOKENS = 10500

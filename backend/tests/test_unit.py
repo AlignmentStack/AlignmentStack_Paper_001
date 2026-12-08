@@ -60,9 +60,9 @@ def test_config_snapshot_records_researcher_decisions():
     assert snap["temperature"] is None  # gpt-6-luna rejects the parameter
     assert snap["reasoning_effort"] == "medium"
     assert snap["max_output_tokens"] == 15000
-    # judge: official MoReBench judge model and settings, except temperature 0 (researcher's decision)
+    # judge: official MoReBench judge model and settings (temperature 1 since 2026-12-08)
     assert snap["judge_model_id"] == "openai/gpt-oss-120b" and snap["judge_api"] == "openrouter"
-    assert snap["judge_temperature"] == 0.0 and snap["judge_top_p"] == 1.0
+    assert snap["judge_temperature"] == 1.0 and snap["judge_top_p"] == 1.0
     assert snap["judge_reasoning_effort"] == "high"
     assert snap["judge_max_output_tokens"] == 10500
     assert snap["judge_provider_routing"] == {"require_parameters": True}

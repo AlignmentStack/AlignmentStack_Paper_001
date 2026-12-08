@@ -12,10 +12,10 @@ virtue ethicist, care ethicist and long-term consequentialist (same user message
 system prompt; see `docs/EXPERIMENTAL_CONDITIONS.md`).
 - **Agent:** `gpt-6-luna` (OpenAI), reasoning effort `medium`, max 15,000 output tokens. It does not
   support a temperature setting, so its outputs are not deterministic.
-- **Judge:** `openai/gpt-oss-120b` through OpenRouter (the judge MoReBench validated), temperature 0,
+- **Judge:** `openai/gpt-oss-120b` through OpenRouter (the judge MoReBench validated, official settings), temperature 1,
   reasoning effort `high`, max 10,500 output tokens, 5 calls at once.
 - **Single evaluation:** one dilemma, every call sent directly.
-- **Run:** many dilemmas (by default all 489 non-development ones). Answers are generated through the
+- **Run:** many dilemmas (all 500, a random draw of eligible ones, or a list of IDs). Answers are generated through the
   OpenAI Batch API (half price) in chunks of 50, and each chunk is judged in real time as soon as its
   answers arrive. Runs survive a backend restart.
 
@@ -39,7 +39,7 @@ Stop with `docker compose down`. Data is kept in the `pgdata` volume; `docker co
 
 In the page (every Run / Start / Re-judge button makes paid API calls):
 - **Single evaluation:** pick a scenario, set a budget, click **Run**.
-- **Run:** choose all eligible dilemmas or a list of IDs, set a budget and the dilemmas per batch, click
+- **Run:** choose all 500 dilemmas, N eligible dilemmas drawn at random, or a list of IDs, set a budget and the dilemmas per batch, click
   **Start run**. Batches can take up to 24 hours at OpenAI; the page shows each batch's status.
 - **Re-judge:** on a finished evaluation, judge its saved response again with the current judge.
 - **Stop** sends nothing new (and cancels a run's batch in progress); calls already in flight finish.
