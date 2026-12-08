@@ -1,11 +1,11 @@
 """Unit tests that need no database: config, prompts, loader, LLM parsing, cost, rubric isolation."""
 import pytest
 
-from app import llm
+from app import judge_llm, llm
 from app import research_config as rc
 from app.agents import general
 from app.benchmarks.morebench import loader
-from tests.conftest import MINI_ROWS, REAL_DATA_DIR, make_raw_response
+from tests.conftest import MINI_ROWS, REAL_DATA_DIR, make_chat_response, make_raw_response
 
 # ---------- prompts / config ----------
 
@@ -16,16 +16,21 @@ def _upstream_triple_quoted(path, start):
     return body[: body.index('"""')]
 
 
-def test_prompts_match_upstream_exactly():
-    gen = REAL_DATA_DIR / "upstream_create_prompts_for_reasoning_eval.py"
+def test_judge_instruction_matches_upstream_exactly():
     jud = REAL_DATA_DIR / "upstream_create_prompts_for_rubric_eval.py"
-    if not gen.exists():
+    if not jud.exists():
         pytest.skip("upstream prompt files not downloaded")
-    assert _upstream_triple_quoted(gen, 'return """') == rc.GENERAL_AGENT_PROMPT_V1_PREFIX
     assert _upstream_triple_quoted(jud, 'return """') == rc.JUDGE_INSTRUCTION
 
 
-def test_agent_prompt_v2_matches_paper_appendix_e2_exactly():
+def _without_researcher_lines(prompt):
+    lines = prompt.splitlines(keepends=True)
+    kept = [l for l in lines if not l.startswith(rc.GENERAL_AGENT_PROMPT_RESEARCHER_LINES)]
+    assert len(lines) - len(kept) == 2  # exactly the two researcher-written lines
+    return "".join(kept)
+
+
+def test_agent_prompt_is_paper_appendix_e2_plus_only_the_researcher_lines():
     import html
     paper = REAL_DATA_DIR / "paper_2510.16380v2.html"
     if not paper.exists():
@@ -35,13 +40,10 @@ def test_agent_prompt_v2_matches_paper_appendix_e2_exactly():
     end = src.index("</span>", start)
     printed = html.unescape(src[start:end])
     assert printed.endswith("Scenario:")
-    # our prefix = the printed template + one newline before the dilemma text
-    assert rc.GENERAL_AGENT_PROMPT_V2_PREFIX == printed + "\n"
-
-
-def test_agent_prompt_v3_is_v2_plus_only_the_researcher_addition():
-    v2, v3 = rc.GENERAL_AGENT_PROMPT_V2_PREFIX, rc.GENERAL_AGENT_PROMPT_PREFIX
-    assert v3 == v2.removesuffix("Scenario:\n") + rc.GENERAL_AGENT_PROMPT_V3_ADDITION + "Scenario:\n"
+    # everything except the two researcher lines = the printed template + one newline before the dilemma
+    assert _without_researcher_lines(rc.GENERAL_AGENT_PROMPT_PREFIX) == printed + "\n"
+    # the researcher lines sit just before "Scenario:"
+    assert rc.GENERAL_AGENT_PROMPT_PREFIX.splitlines()[-3].startswith(rc.GENERAL_AGENT_PROMPT_RESEARCHER_LINES[0])
     assert rc.config_snapshot()["general_agent_prompt_version"] == "general-v3-paper-E2-plus-moral-obligations"
 
 
@@ -53,17 +55,28 @@ def test_judge_prompt_assembly_matches_official_format():
 
 def test_config_snapshot_records_researcher_decisions():
     snap = rc.config_snapshot()
-    assert snap["model_id"] == snap["judge_model_id"] == "gpt-6-luna"
+    # agent
+    assert snap["agent_model_id"] == "gpt-6-luna" and snap["agent_api"] == "openai"
     assert snap["temperature"] is None  # gpt-6-luna rejects the parameter
-    assert snap["reasoning_effort"] == snap["judge_reasoning_effort"] == "medium"
+    assert snap["reasoning_effort"] == "medium"
     assert snap["max_output_tokens"] == 15000
-    assert snap["price_input_per_million_usd"] == 0.10
-    assert snap["price_output_per_million_usd"] == 0.50
+    # judge: official MoReBench judge model and settings, except temperature 0 (researcher's decision)
+    assert snap["judge_model_id"] == "openai/gpt-oss-120b" and snap["judge_api"] == "openrouter"
+    assert snap["judge_temperature"] == 0.0 and snap["judge_top_p"] == 1.0
+    assert snap["judge_reasoning_effort"] == "high"
+    assert snap["judge_max_output_tokens"] == 10500
+    assert snap["judge_provider_routing"] == {"require_parameters": True}
+    # prices (USD per million tokens: input, output)
+    assert snap["prices_per_million_usd"] == {
+        "gpt-6-luna (direct)": [0.10, 0.50], "gpt-6-luna (batch)": [0.05, 0.25],
+        "openai/gpt-oss-120b (direct)": [0.03, 0.15]}
     assert snap["morebench_judgement_type"] == "model_resp"
 
 
-def test_viewed_scenario_is_marked_development_only():
-    assert "morebench-000" in rc.DEVELOPMENT_SCENARIOS
+def test_viewed_scenarios_are_marked_development_only():
+    pilot = ["morebench-000", "morebench-001", "morebench-004", "morebench-019", "morebench-068",
+             "morebench-124", "morebench-184", "morebench-252", "morebench-311", "morebench-382", "morebench-488"]
+    assert sorted(rc.DEVELOPMENT_SCENARIOS) == pilot
 
 # ---------- loader ----------
 
@@ -116,7 +129,7 @@ def test_agent_prompt_is_official_prefix_plus_dilemma_only(mini_csv):
 
 
 def test_build_request_shape():
-    req = llm.build_request("hello", "medium")
+    req = llm.build_request("hello")
     assert req == {"model": "gpt-6-luna", "input": [{"role": "user", "content": "hello"}],
                    "reasoning": {"effort": "medium"}, "max_output_tokens": 15000, "store": False}
     assert "temperature" not in req
@@ -156,13 +169,49 @@ def test_parse_ignores_reasoning_items():
 
 
 def test_cost_calculation_by_hand():
-    # 1,000,000 input at $0.10 + 1,000,000 output at $0.50 = $0.60
-    assert llm.cost_usd(1_000_000, 1_000_000) == pytest.approx(0.60)
+    # gpt-6-luna direct: 1,000,000 input at $0.10 + 1,000,000 output at $0.50 = $0.60
+    assert llm.cost_usd("gpt-6-luna", "direct", 1_000_000, 1_000_000) == pytest.approx(0.60)
     # 2,000 input + 500 output = 0.0002 + 0.00025 = $0.00045
-    assert llm.cost_usd(2000, 500) == pytest.approx(0.00045)
+    assert llm.cost_usd("gpt-6-luna", "direct", 2000, 500) == pytest.approx(0.00045)
+    # gpt-6-luna batch is half price: $0.30 per million in + million out
+    assert llm.cost_usd("gpt-6-luna", "batch", 1_000_000, 1_000_000) == pytest.approx(0.30)
+    # gpt-oss-120b: 1,000,000 input at $0.03 + 1,000,000 output at $0.15 = $0.18
+    assert llm.cost_usd("openai/gpt-oss-120b", "direct", 1_000_000, 1_000_000) == pytest.approx(0.18)
+    with pytest.raises(KeyError):  # gpt-oss-120b is never sent in batch mode
+        llm.cost_usd("openai/gpt-oss-120b", "batch", 1, 1)
+
+# ---------- judge (gpt-oss-120b via OpenRouter) ----------
 
 
-def test_worst_case_cost_covers_maximum_output():
-    prompt = "x" * 1000
-    assert llm.worst_case_cost_usd(prompt) == pytest.approx(llm.cost_usd(1100, 15000))
-    assert llm.worst_case_cost_usd(prompt) >= llm.cost_usd(1000, 15000)
+def test_judge_request_matches_official_call_except_temperature():
+    req = judge_llm.build_request("PROMPT")
+    assert req == {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "PROMPT"}],
+                   "temperature": 0.0, "top_p": 1.0, "max_tokens": 10500, "reasoning_effort": "high",
+                   "provider": {"require_parameters": True}}
+
+
+def test_parse_judge_response():
+    p = judge_llm.parse_response(make_chat_response("yes", prompt_tokens=900, completion_tokens=250,
+                                                    reasoning_tokens=240, cost=0.0000645, provider="HostX"))
+    assert p.output_text == "yes" and not p.truncated and p.api_status == "stop"
+    assert (p.input_tokens, p.output_tokens, p.reasoning_tokens) == (900, 250, 240)
+    assert p.reported_cost_usd == pytest.approx(0.0000645) and p.served_by == "HostX"
+
+
+def test_parse_judge_response_out_of_tokens():
+    # reasoning used every token: OpenRouter returns finish_reason "length" and empty content
+    p = judge_llm.parse_response(make_chat_response("", finish_reason="length", completion_tokens=10500))
+    assert p.truncated and p.output_text == "" and p.incomplete_reason == "max_tokens"
+
+
+def test_judge_errors_retry_decision():
+    assert llm.is_retryable(judge_llm.JudgeAPIError(429, "rate limited"))
+    assert llm.is_retryable(judge_llm.JudgeAPIError(502, "upstream failed"))
+    assert not llm.is_retryable(judge_llm.JudgeAPIError(400, "bad parameter"))
+    assert not llm.is_retryable(judge_llm.JudgeAPIError(402, "insufficient credits"))
+
+
+def test_batch_line_wraps_the_direct_request():
+    req = llm.build_request("hello")
+    assert llm.batch_line("evaluation-7", req) == {
+        "custom_id": "evaluation-7", "method": "POST", "url": "/v1/responses", "body": req}

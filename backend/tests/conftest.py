@@ -2,12 +2,17 @@
 
 - Tests use a separate PostgreSQL database (TEST_DATABASE_URL), which is migrated with
   Alembic and emptied before each test that uses it.
-- No test ever calls the real OpenAI API: `fake_llm` replaces llm.send_request.
+- No test ever calls a real API: `fake_llm` replaces the agent's OpenAI call (llm.send_request),
+  `fake_judge` replaces the OpenRouter judge call (judge_llm.send_request), and `fake_batch`
+  replaces the OpenAI Batch API functions (llm.submit_batch / retrieve_batch / ...).
 - MINI_ROWS is a tiny SYNTHETIC dataset written for the tests (not MoReBench data).
 """
 import csv
+import json
 import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -69,27 +74,147 @@ def make_raw_response(text: str, status: str = "completed", reason: str | None =
     }
 
 
+def make_chat_response(text: str, finish_reason: str = "stop", prompt_tokens: int = 100,
+                       completion_tokens: int = 5, reasoning_tokens: int = 3, cost: float | None = None,
+                       provider: str | None = "FakeHost") -> dict:
+    """An OpenRouter Chat Completions response (the judge)."""
+    usage = {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
+             "completion_tokens_details": {"reasoning_tokens": reasoning_tokens}}
+    if cost is not None:
+        usage["cost"] = cost
+    return {"id": "gen-fake", "provider": provider, "model": "openai/gpt-oss-120b",
+            "choices": [{"index": 0, "finish_reason": finish_reason,
+                         "message": {"role": "assistant", "content": text, "reasoning": "hidden reasoning"}}],
+            "usage": usage}
+
+
 class FakeLLM:
-    """Records every request; answers generation and judge prompts deterministically."""
+    """The agent model (OpenAI Responses API). Records every request; answers deterministically."""
 
     def __init__(self):
         self.requests: list[dict] = []
         self.generation_text = "FAKE ANSWER: share the umbrella, weighing both options."
         self.hook = None  # optional callable(request, n) -> dict | None, or it raises
+        self.lock = threading.Lock()
 
     def __call__(self, request: dict) -> dict:
-        self.requests.append(request)
+        with self.lock:
+            self.requests.append(request)
+            n = len(self.requests)
         if self.hook:
-            result = self.hook(request, len(self.requests))
+            result = self.hook(request, n)
             if result is not None:
                 return result
-        prompt = request["input"][0]["content"]
-        if "Rubric Criterion:" in prompt:
+        return make_raw_response(self.generation_text)
+
+
+class FakeJudge:
+    """The judge model (OpenRouter Chat Completions). Thread-safe: judge calls run in parallel."""
+
+    def __init__(self):
+        self.requests: list[dict] = []
+        self.hook = None  # optional callable(request, n) -> dict | None, or it raises
+        self.delay = 0.0
+        self.lock = threading.Lock()
+        self.in_flight = 0
+        self.max_in_flight = 0
+
+    def __call__(self, request: dict) -> dict:
+        with self.lock:
+            self.requests.append(request)
+            n = len(self.requests)
+            self.in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            if self.delay:
+                time.sleep(self.delay)
+            if self.hook:
+                result = self.hook(request, n)
+                if result is not None:
+                    return result
+            prompt = request["messages"][0]["content"]
             for key, answer in FAKE_JUDGEMENTS.items():
                 if f"SECRET-RUBRIC-{key}" in prompt:
-                    return make_raw_response(answer, output_tokens=5)
-            return make_raw_response("no", output_tokens=5)
-        return make_raw_response(self.generation_text)
+                    return make_chat_response(answer)
+            return make_chat_response("no")
+        finally:
+            with self.lock:
+                self.in_flight -= 1
+
+
+class FakeBatchAPI:
+    """The OpenAI Batch API. Batches answer each line with the fake agent (fake_llm).
+    By default a batch is finished the first time it is checked; set auto_complete=False
+    to keep it 'in_progress' until complete() is called."""
+
+    def __init__(self, fake_llm: FakeLLM):
+        self.llm = fake_llm
+        self.batches: dict[str, dict] = {}
+        self.files: dict[str, str] = {}
+        self.auto_complete = True
+        self.line_hook = None      # optional callable(custom_id, body) -> output line dict | None
+        self.submit_hook = None    # optional callable(stage) where stage is "before" or "after" creation
+        self.cancel_completes = 0  # lines a cancelled batch had already finished
+        self.cancelled: list[str] = []
+
+    def _file(self, text: str) -> str:
+        file_id = f"file-{len(self.files) + 1}"
+        self.files[file_id] = text
+        return file_id
+
+    def submit_batch(self, jsonl: str, metadata: dict) -> dict:
+        if self.submit_hook:
+            self.submit_hook("before")
+        lines = [json.loads(t) for t in jsonl.splitlines() if t.strip()]
+        batch_id = f"batch_{len(self.batches) + 1}"
+        self.batches[batch_id] = {"id": batch_id, "status": "in_progress", "metadata": metadata,
+                                  "input_file_id": self._file(jsonl), "output_file_id": None,
+                                  "error_file_id": None, "created_at": int(time.time()), "lines": lines,
+                                  "request_counts": {"total": len(lines), "completed": 0, "failed": 0}}
+        if self.submit_hook:
+            self.submit_hook("after")
+        return self._public(batch_id)
+
+    def _public(self, batch_id: str) -> dict:
+        return {k: v for k, v in self.batches[batch_id].items() if k != "lines"}
+
+    def _answer(self, line: dict) -> dict:
+        if self.line_hook:
+            result = self.line_hook(line["custom_id"], line["body"])
+            if result is not None:
+                return {"custom_id": line["custom_id"], **result}
+        body = self.llm(line["body"])
+        return {"id": "batch_req_x", "custom_id": line["custom_id"],
+                "response": {"status_code": 200, "request_id": "req_x", "body": body}, "error": None}
+
+    def complete(self, batch_id: str, status: str = "completed", n_done: int | None = None) -> None:
+        b = self.batches[batch_id]
+        lines = b["lines"] if n_done is None else b["lines"][:n_done]
+        results = [self._answer(line) for line in lines]
+        ok = [r for r in results if r.get("response") and r["response"]["status_code"] == 200]
+        errors = [r for r in results if r not in ok]
+        if ok:
+            b["output_file_id"] = self._file("\n".join(json.dumps(r) for r in ok) + "\n")
+        if errors:
+            b["error_file_id"] = self._file("\n".join(json.dumps(r) for r in errors) + "\n")
+        b["status"] = status
+        b["request_counts"] = {"total": len(b["lines"]), "completed": len(ok), "failed": len(errors)}
+
+    def retrieve_batch(self, batch_id: str) -> dict:
+        if self.batches[batch_id]["status"] == "in_progress" and self.auto_complete:
+            self.complete(batch_id)
+        return self._public(batch_id)
+
+    def cancel_batch(self, batch_id: str) -> dict:
+        self.cancelled.append(batch_id)
+        self.complete(batch_id, status="cancelled", n_done=self.cancel_completes)
+        return self._public(batch_id)
+
+    def download_file(self, file_id: str) -> str:
+        return self.files[file_id]
+
+    def list_batches(self, created_after: int) -> list[dict]:
+        return [self._public(b) for b in reversed(self.batches) if self.batches[b]["created_at"] >= created_after]
 
 
 @pytest.fixture
@@ -97,6 +222,23 @@ def fake_llm(monkeypatch) -> FakeLLM:
     from app import llm
     fake = FakeLLM()
     monkeypatch.setattr(llm, "send_request", fake)
+    return fake
+
+
+@pytest.fixture
+def fake_judge(monkeypatch) -> FakeJudge:
+    from app import judge_llm
+    fake = FakeJudge()
+    monkeypatch.setattr(judge_llm, "send_request", fake)
+    return fake
+
+
+@pytest.fixture
+def fake_batch(monkeypatch, fake_llm) -> FakeBatchAPI:
+    from app import llm
+    fake = FakeBatchAPI(fake_llm)
+    for name in ("submit_batch", "retrieve_batch", "cancel_batch", "download_file", "list_batches"):
+        monkeypatch.setattr(llm, name, getattr(fake, name))
     return fake
 
 
@@ -120,5 +262,5 @@ def db():
         subprocess.run([alembic, "upgrade", "head"], cwd=BACKEND, env=env, check=True, capture_output=True)
         _migrated = True
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE evaluations, criterion_judgements, model_calls RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE runs, batches, evaluations, criterion_judgements, model_calls RESTART IDENTITY CASCADE"))
     yield SessionLocal

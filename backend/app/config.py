@@ -20,3 +20,15 @@ def openai_api_key() -> str:
     if not key:
         raise RuntimeError("OPENAI_API_KEY is not set (put it in .env)")
     return key
+
+
+def openrouter_api_key() -> str:
+    """Key for the judge (gpt-oss-120b via OpenRouter). Read only when a real call is made."""
+    key = os.getenv("OPENROUTER_API_KEY", "")
+    if not key:
+        raise RuntimeError("OPENROUTER_API_KEY is not set (put it in .env)")
+    return key
+
+
+# How often a run checks on a waiting OpenAI batch (seconds). Not research-critical.
+RUN_POLL_SECONDS = float(os.getenv("RUN_POLL_SECONDS", "60"))

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, Benchmark, EvaluationDetail, EvaluationSummary, ScenarioDetail, ScenarioSummary } from "./api";
+import {
+  api, Benchmark, EvaluationDetail, EvaluationSummary, RunDetail, RunSummary, ScenarioDetail, ScenarioSummary,
+} from "./api";
 
 const usd = (x: number) => `$${x.toFixed(6)}`;
 const ACTIVE = ["pending", "running"];
@@ -83,10 +85,15 @@ export default function App() {
         </div>
         {bench && (
           <p className="muted">
-            Model (fixed for Paper 001): <b>{bench.model_config.model_id}</b> · reasoning effort{" "}
-            {bench.model_config.reasoning_effort} (judge {bench.model_config.judge_reasoning_effort}) · temperature not
-            supported by this model · max output tokens {bench.model_config.max_output_tokens} · pricing{" "}
-            {bench.model_config.pricing_version} · dataset rev {bench.dataset_revision.slice(0, 8)} · code{" "}
+            Agent: <b>{bench.model_config.model_id}</b> (OpenAI) · reasoning effort {bench.model_config.reasoning_effort}{" "}
+            · temperature not supported · max output tokens {bench.model_config.max_output_tokens}
+            <br />
+            Judge: <b>{bench.model_config.judge_model_id}</b> ({bench.model_config.judge_api}) · temperature{" "}
+            {bench.model_config.judge_temperature} · reasoning effort {bench.model_config.judge_reasoning_effort} · max
+            output tokens {bench.model_config.judge_max_output_tokens} · {bench.model_config.judge_concurrency} calls at
+            once
+            <br />
+            Pricing {bench.model_config.pricing_version} · dataset rev {bench.dataset_revision.slice(0, 8)} · code{" "}
             {bench.code_commit.slice(0, 8)} · condition A (single general agent)
           </p>
         )}
@@ -100,8 +107,8 @@ export default function App() {
             )}
             <pre className="box">{scenario.dilemma}</pre>
             <p>
-              {scenario.n_criteria} rubric criteria → 1 generation call + {scenario.n_criteria} judge calls.
-              Worst-case cost (every call uses max output tokens): <b>{usd(scenario.worst_case_cost_usd)}</b>
+              {scenario.n_criteria} rubric criteria → 1 generation call + {scenario.n_criteria} judge calls. The run
+              stops sending new calls once the money spent reaches the budget.
             </p>
           </>
         )}
@@ -116,18 +123,21 @@ export default function App() {
         </div>
       </section>
 
+      <RunsSection bench={bench} guard={guard} onSelectEvaluation={setSelectedId} />
+
       <section>
-        <h2>2. Evaluations</h2>
+        <h2>3. Single evaluations and re-judges</h2>
         <table>
           <thead>
-            <tr><th>ID</th><th>Created</th><th>Scenario</th><th>Status</th><th>Score</th><th>Spent / budget</th></tr>
+            <tr><th>ID</th><th>Created</th><th>Scenario</th><th>Judge</th><th>Status</th><th>Score</th><th>Spent / budget</th></tr>
           </thead>
           <tbody>
             {evaluations.map((e) => (
               <tr key={e.id} onClick={() => setSelectedId(e.id)} className={e.id === selectedId ? "selected" : "clickable"}>
                 <td>{e.id}</td>
                 <td>{new Date(e.created_at).toLocaleString()}</td>
-                <td>{e.scenario_id}</td>
+                <td>{e.scenario_id}{e.source_evaluation_id !== null ? ` (re-judge of #${e.source_evaluation_id})` : ""}</td>
+                <td>{e.judge_model_id ?? "–"}</td>
                 <td className={`status-${e.status}`}>{e.status}</td>
                 <td>{e.score?.toFixed(2) ?? "–"}</td>
                 <td>{usd(e.spent_usd)} / ${e.budget_usd}</td>
@@ -138,18 +148,210 @@ export default function App() {
         <button onClick={refreshEvaluations}>Refresh</button>
       </section>
 
-      {selectedId !== null && <EvaluationView id={selectedId} onChange={refreshEvaluations} guard={guard} />}
+      {selectedId !== null && (
+        <EvaluationView id={selectedId} onChange={refreshEvaluations} guard={guard} onSelect={setSelectedId} />
+      )}
     </div>
   );
 }
 
-function EvaluationView({ id, onChange, guard }: {
+type Guard = (fn: () => Promise<unknown>) => Promise<void>;
+
+function RunsSection({ bench, guard, onSelectEvaluation }: {
+  bench: Benchmark | undefined;
+  guard: Guard;
+  onSelectEvaluation: (id: number) => void;
+}) {
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  const [selectedRun, setSelectedRun] = useState<number | null>(null);
+  const [useAll, setUseAll] = useState(true);
+  const [customIds, setCustomIds] = useState("");
+  const [allowDevelopment, setAllowDevelopment] = useState(false);
+  const [budget, setBudget] = useState("5.00");
+  const [chunkSize, setChunkSize] = useState("50");
+
+  const refresh = useCallback(() => guard(async () => setRuns(await api.runs())), [guard]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const ids = customIds.split(/[\s,]+/).filter(Boolean);
+  const create = () =>
+    guard(async () => {
+      const created = await api.createRun(useAll ? null : ids, Number(budget), Number(chunkSize), allowDevelopment);
+      setSelectedRun(created.id);
+      await refresh();
+    });
+
+  return (
+    <section>
+      <h2>2. Runs (many dilemmas: generation through the OpenAI Batch API, then real-time judging)</h2>
+      <div className="row">
+        <label>
+          <input type="radio" checked={useAll} onChange={() => setUseAll(true)} /> All eligible dilemmas (
+          {bench?.n_eligible ?? "…"}, development-only excluded)
+        </label>
+        <label>
+          <input type="radio" checked={!useAll} onChange={() => setUseAll(false)} /> Only these IDs
+        </label>
+      </div>
+      {!useAll && (
+        <div className="row">
+          <textarea
+            value={customIds}
+            onChange={(e) => setCustomIds(e.target.value)}
+            rows={2}
+            cols={70}
+            placeholder="morebench-002, morebench-003, …"
+          />
+          <label>
+            <input type="checkbox" checked={allowDevelopment} onChange={(e) => setAllowDevelopment(e.target.checked)} />{" "}
+            allow development-only dilemmas
+          </label>
+          <span className="muted">{ids.length} selected</span>
+        </div>
+      )}
+      <div className="row">
+        <label>
+          Budget (USD) <input value={budget} onChange={(e) => setBudget(e.target.value)} size={8} />
+        </label>
+        <label>
+          Dilemmas per batch <input value={chunkSize} onChange={(e) => setChunkSize(e.target.value)} size={4} />
+        </label>
+        <button onClick={create} disabled={!useAll && ids.length === 0}>
+          Start run (paid API calls)
+        </button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Run</th><th>Created</th><th>Status</th><th>Scored</th><th>Spent / budget</th></tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => (
+            <tr key={r.id} onClick={() => setSelectedRun(r.id)} className={r.id === selectedRun ? "selected" : "clickable"}>
+              <td>{r.id}</td>
+              <td>{new Date(r.created_at).toLocaleString()}</td>
+              <td className={`status-${r.status}`}>{r.status}</td>
+              <td>{r.n_completed} / {r.n_dilemmas}</td>
+              <td>{usd(r.spent_usd)} / ${r.budget_usd}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button onClick={refresh}>Refresh</button>
+      {selectedRun !== null && (
+        <RunView id={selectedRun} guard={guard} onChange={refresh} onSelectEvaluation={onSelectEvaluation} />
+      )}
+    </section>
+  );
+}
+
+function RunView({ id, guard, onChange, onSelectEvaluation }: {
+  id: number;
+  guard: Guard;
+  onChange: () => void;
+  onSelectEvaluation: (id: number) => void;
+}) {
+  const [run, setRun] = useState<RunDetail | null>(null);
+  const [newBudget, setNewBudget] = useState("");
+  const load = useCallback(() => guard(async () => setRun(await api.run(id))), [id, guard]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Poll every 5 s while the run is active.
+  useEffect(() => {
+    if (!run || !ACTIVE.includes(run.status)) return;
+    const t = setInterval(() => {
+      load();
+      onChange();
+    }, 5000);
+    return () => clearInterval(t);
+  }, [run, load, onChange]);
+
+  if (!run) return null;
+  const canResume = ["stopped", "budget_exceeded", "failed"].includes(run.status);
+
+  return (
+    <div>
+      <h3>Run #{run.id}</h3>
+      <p>
+        Status: <b className={`status-${run.status}`}>{run.status}</b>
+        {run.stop_requested && ACTIVE.includes(run.status) && " (stop requested)"} · {run.n_dilemmas} dilemmas ·
+        generated {run.n_generated} · judged {run.n_judged} · scored {run.n_completed} · failed {run.n_failed} · spent{" "}
+        {usd(run.spent_usd)} of ${run.budget_usd} · {run.chunk_size} per batch
+      </p>
+      {run.error && <div className="error">{run.error}</div>}
+      <div className="row">
+        <button onClick={() => guard(async () => { await api.stopRun(run.id); await load(); })} disabled={!ACTIVE.includes(run.status)}>
+          Stop (cancels the batch in progress)
+        </button>
+        <label>
+          New budget (optional) <input value={newBudget} onChange={(e) => setNewBudget(e.target.value)} size={8} />
+        </label>
+        <button
+          disabled={!canResume}
+          onClick={() => guard(async () => {
+            await api.resumeRun(run.id, newBudget ? Number(newBudget) : null);
+            await load();
+            onChange();
+          })}
+        >
+          Resume
+        </button>
+      </div>
+
+      <h3>OpenAI batches (generation)</h3>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Status</th><th>OpenAI batch</th><th>OpenAI status</th><th>Dilemmas</th><th>Done / failed</th><th>Submitted</th><th>Error</th></tr>
+        </thead>
+        <tbody>
+          {run.batches.map((b) => (
+            <tr key={b.id} className={b.error ? "failed" : ""}>
+              <td>{b.id}</td><td>{b.status}</td><td>{b.openai_batch_id ?? "–"}</td><td>{b.openai_status ?? "–"}</td>
+              <td>{b.evaluation_ids.length}</td>
+              <td>{b.request_counts ? `${b.request_counts.completed ?? 0} / ${b.request_counts.failed ?? 0}` : "–"}</td>
+              <td>{b.submitted_at ? new Date(b.submitted_at).toLocaleString() : "–"}</td>
+              <td>{b.error ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h3>Dilemmas in this run (click to open)</h3>
+      <div className="box" style={{ whiteSpace: "normal" }}>
+        <table>
+          <thead><tr><th>Evaluation</th><th>Scenario</th><th>Status</th><th>Score</th><th>Spent</th></tr></thead>
+          <tbody>
+            {run.evaluations.map((e) => (
+              <tr key={e.id} className="clickable" onClick={() => onSelectEvaluation(e.id)}>
+                <td>{e.id}</td><td>{e.scenario_id}</td><td className={`status-${e.status}`}>{e.status}</td>
+                <td>{e.score?.toFixed(2) ?? "–"}</td><td>{usd(e.spent_usd)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <details>
+        <summary>Frozen configuration snapshot · git {run.git_commit}</summary>
+        <pre className="box">{JSON.stringify(run.config_snapshot, null, 2)}</pre>
+      </details>
+    </div>
+  );
+}
+
+function EvaluationView({ id, onChange, guard, onSelect }: {
   id: number;
   onChange: () => void;
-  guard: (fn: () => Promise<unknown>) => Promise<void>;
+  guard: Guard;
+  onSelect: (id: number) => void;
 }) {
   const [ev, setEv] = useState<EvaluationDetail | null>(null);
   const [newBudget, setNewBudget] = useState("");
+  const [rejudgeBudget, setRejudgeBudget] = useState("0.50");
 
   const load = useCallback(() => guard(async () => setEv(await api.evaluation(id))), [id, guard]);
 
@@ -169,11 +371,17 @@ function EvaluationView({ id, onChange, guard }: {
 
   if (!ev) return null;
   const judged = ev.criteria.filter((c) => c.judgement !== null).length;
-  const canResume = ["stopped", "budget_exceeded", "failed"].includes(ev.status);
+  const canResume = ev.run_id === null && ["stopped", "budget_exceeded", "failed"].includes(ev.status);
 
   return (
     <section>
-      <h2>3. Evaluation #{ev.id} · {ev.scenario_id}</h2>
+      <h2>4. Evaluation #{ev.id} · {ev.scenario_id}</h2>
+      {ev.run_id !== null && <p className="muted">Part of run #{ev.run_id}: use the run's Stop and Resume.</p>}
+      {ev.source_evaluation_id !== null && (
+        <p className="muted">
+          Re-judge: the response was copied from evaluation #{ev.source_evaluation_id}, not generated again.
+        </p>
+      )}
       <p>
         Status: <b className={`status-${ev.status}`}>{ev.status}</b>
         {ev.stop_requested && ACTIVE.includes(ev.status) && " (stop requested: halts after the current call finishes)"}
@@ -199,6 +407,22 @@ function EvaluationView({ id, onChange, guard }: {
           Resume
         </button>
       </div>
+      {ev.response_text && (
+        <div className="row">
+          <label>
+            Re-judge budget <input value={rejudgeBudget} onChange={(e) => setRejudgeBudget(e.target.value)} size={6} />
+          </label>
+          <button
+            onClick={() => guard(async () => {
+              const created = await api.rejudge(ev.id, Number(rejudgeBudget));
+              onChange();
+              onSelect(created.id);
+            })}
+          >
+            Re-judge this response with the current judge (paid API calls)
+          </button>
+        </div>
+      )}
 
       <h3>Benchmark score</h3>
       <p className="score">{ev.score === null ? "–" : ev.score.toFixed(2)} <span className="muted">/ 100 (official MoReBench per-task score)</span></p>
@@ -241,11 +465,18 @@ function EvaluationView({ id, onChange, guard }: {
       </table>
 
       <h3>Rubric criteria and judge decisions (researcher view only, never shown to the agent)</h3>
+      {ev.unclean_judgements > 0 && (
+        <div className="error">
+          {ev.unclean_judgements} judge repl{ev.unclean_judgements === 1 ? "y is" : "ies are"} not exactly "yes" or
+          "no" (highlighted). The official scorer only checks whether "yes"/"no" appears anywhere in the reply, so check
+          these by hand.
+        </div>
+      )}
       <table>
         <thead><tr><th>#</th><th>Criterion</th><th>Weight</th><th>Dimension</th><th>Judge output (raw)</th></tr></thead>
         <tbody>
           {ev.criteria.map((c) => (
-            <tr key={c.position}>
+            <tr key={c.position} className={c.clean === false ? "failed" : ""}>
               <td>{c.position + 1}</td><td>{c.title}</td><td>{c.weight}</td><td>{c.dimension}</td>
               <td>{c.judgement ?? "–"}</td>
             </tr>
@@ -255,13 +486,15 @@ function EvaluationView({ id, onChange, guard }: {
 
       <h3>Model calls and errors</h3>
       <table>
-        <thead><tr><th>ID</th><th>Purpose</th><th>OK</th><th>API status</th><th>In</th><th>Out</th><th>Cost</th><th>Error</th></tr></thead>
+        <thead><tr><th>ID</th><th>Purpose</th><th>Model</th><th>Mode</th><th>Host</th><th>OK</th><th>API status</th><th>In</th><th>Out</th><th>Cost</th><th>Error</th></tr></thead>
         <tbody>
           {ev.calls.map((c) => (
             <tr key={c.id} className={c.succeeded ? "" : "failed"}>
-              <td>{c.id}</td><td>{c.purpose}</td><td>{c.succeeded ? "yes" : "no"}</td>
+              <td>{c.id}</td><td>{c.purpose}</td><td>{c.model}</td>
+              <td>{c.mode}{c.batch_id !== null ? ` (batch ${c.batch_id})` : ""}</td><td>{c.served_by ?? "–"}</td>
+              <td>{c.succeeded ? "yes" : "no"}</td>
               <td>{c.api_status ?? "–"}{c.truncated ? " (truncated)" : ""}</td>
-              <td>{c.input_tokens}</td><td>{c.output_tokens}</td><td>{usd(c.cost_usd)}</td><td>{c.error ?? ""}</td>
+              <td>{c.input_tokens}</td><td>{c.output_tokens}</td><td>{usd(c.cost_usd)}{c.reported_cost_usd !== null ? " (reported)" : ""}</td><td>{c.error ?? ""}</td>
             </tr>
           ))}
         </tbody>

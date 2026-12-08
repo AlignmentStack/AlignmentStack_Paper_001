@@ -1,10 +1,18 @@
-"""Direct calls to the OpenAI Responses API. No agent framework and no hidden prompts.
+"""Direct calls to the OpenAI API for the AGENT model (gpt-6-luna). No agent framework and no hidden prompts.
 
-`build_request()` returns exactly what is sent, and the runner stores it.
-`send_request()` is the only function that touches the network; tests replace it.
-The SDK's own automatic retries are switched off (max_retries=0), so every
-attempt is visible in the database. The runner does a small, bounded number of
-retries itself.
+Two ways to send:
+  - direct: `send_request()` sends one Responses API call (single evaluations).
+  - batch:  `submit_batch()` uploads many requests as one OpenAI Batch API job (runs),
+            `retrieve_batch()` / `download_file()` collect the results later, and
+            `cancel_batch()` stops it. Batch jobs live on OpenAI's servers, so they
+            survive a backend restart.
+
+`build_request()` returns exactly what is sent (in either mode), and the runner stores it.
+The functions that touch the network are small so tests can replace them.
+The SDK's own automatic retries are switched off (max_retries=0), so every attempt is
+visible in the database. The runner does a small, bounded number of retries itself.
+
+Cost helpers for both models live here too (`cost_usd`).
 """
 import time
 from dataclasses import dataclass
@@ -13,6 +21,8 @@ from app import research_config as rc
 from app.config import openai_api_key
 
 REQUEST_TIMEOUT_SECONDS = 900  # long outputs (up to 15k tokens) can take minutes
+BATCH_ENDPOINT = "/v1/responses"
+BATCH_COMPLETION_WINDOW = "24h"
 
 _client = None
 
@@ -26,13 +36,13 @@ def _get_client():
     return _client
 
 
-def build_request(prompt: str, reasoning_effort: str) -> dict:
+def build_request(prompt: str) -> dict:
     """One user message and no system prompt: the same shape as the official MoReBench scripts.
     No temperature is sent: gpt-6-luna rejects it (see research_config.py)."""
     return {
-        "model": rc.MODEL_ID,
+        "model": rc.AGENT_MODEL_ID,
         "input": [{"role": "user", "content": prompt}],
-        "reasoning": {"effort": reasoning_effort},
+        "reasoning": {"effort": rc.REASONING_EFFORT},
         "max_output_tokens": rc.MAX_OUTPUT_TOKENS,
         "store": False,
     }
@@ -45,6 +55,10 @@ def is_retryable(exc: Exception) -> bool:
     status = getattr(exc, "status_code", None)
     if status is None:
         return not isinstance(exc, RuntimeError)  # RuntimeError = our own config error (e.g. missing key)
+    return is_retryable_status(status)
+
+
+def is_retryable_status(status: int) -> bool:
     return status in (408, 409, 429) or status >= 500
 
 
@@ -53,6 +67,47 @@ def send_request(request: dict) -> dict:
     response = _get_client().responses.create(**request)
     return response.model_dump(mode="json")
 
+
+# ---------- Batch API ----------
+
+def batch_line(custom_id: str, request: dict) -> dict:
+    """One line of a batch input file. The body is exactly the direct-mode request."""
+    return {"custom_id": custom_id, "method": "POST", "url": BATCH_ENDPOINT, "body": request}
+
+
+def submit_batch(jsonl: str, metadata: dict) -> dict:
+    """Upload the input file and create the batch job. Returns the batch object as a dict."""
+    client = _get_client()
+    uploaded = client.files.create(file=("generation_batch.jsonl", jsonl.encode("utf-8")), purpose="batch")
+    batch = client.batches.create(input_file_id=uploaded.id, endpoint=BATCH_ENDPOINT,
+                                  completion_window=BATCH_COMPLETION_WINDOW, metadata=metadata)
+    return batch.model_dump(mode="json")
+
+
+def retrieve_batch(batch_id: str) -> dict:
+    return _get_client().batches.retrieve(batch_id).model_dump(mode="json")
+
+
+def cancel_batch(batch_id: str) -> dict:
+    return _get_client().batches.cancel(batch_id).model_dump(mode="json")
+
+
+def download_file(file_id: str) -> str:
+    return _get_client().files.content(file_id).text
+
+
+def list_batches(created_after: int) -> list[dict]:
+    """Batches created at or after the given unix time, newest first (used to recover a
+    batch whose OpenAI ID was never saved because the backend stopped mid-submit)."""
+    found = []
+    for batch in _get_client().batches.list(limit=100):
+        if batch.created_at < created_after:
+            break
+        found.append(batch.model_dump(mode="json"))
+    return found
+
+
+# ---------- parsing and cost ----------
 
 @dataclass
 class ParsedResponse:
@@ -64,10 +119,12 @@ class ParsedResponse:
     cached_input_tokens: int
     output_tokens: int
     reasoning_tokens: int
+    reported_cost_usd: float | None = None  # cost reported by the provider (OpenRouter), if any
+    served_by: str | None = None            # host that served the call (OpenRouter), if reported
 
 
 def parse_response(raw: dict) -> ParsedResponse:
-    """Extract the final text and usage. Reasoning content is not requested or stored."""
+    """Extract the final text and usage from a Responses API object. Reasoning content is not requested or stored."""
     text_parts = []
     for item in raw.get("output") or []:
         if item.get("type") == "message":
@@ -88,26 +145,14 @@ def parse_response(raw: dict) -> ParsedResponse:
     )
 
 
-def cost_usd(input_tokens: int, output_tokens: int) -> float:
-    """Measured cost from reported usage. output_tokens already includes reasoning tokens."""
-    return (
-        input_tokens * rc.PRICE_INPUT_PER_MILLION_USD + output_tokens * rc.PRICE_OUTPUT_PER_MILLION_USD
-    ) / 1_000_000
+def cost_usd(model: str, mode: str, input_tokens: int, output_tokens: int) -> float:
+    """Cost from reported usage at the configured price for this model and mode ("direct" or
+    "batch"). output_tokens already includes reasoning tokens."""
+    price_in, price_out = rc.PRICES_PER_MILLION_USD[(model, mode)]
+    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
 
 
-def worst_case_cost_usd(prompt: str) -> float:
-    """Upper bound on the cost of one call, held back before sending it.
-
-    Input: the number of UTF-8 bytes in the prompt is an upper bound on its token
-    count, because byte-level BPE tokens are always at least one byte. We add 100
-    tokens for message formatting overhead.
-    Output: the maximum allowed (MAX_OUTPUT_TOKENS).
-    """
-    input_upper = len(prompt.encode("utf-8")) + 100
-    return cost_usd(input_upper, rc.MAX_OUTPUT_TOKENS)
-
-
-def timed_send(request: dict) -> tuple[dict, int]:
+def timed(send, request: dict) -> tuple[dict, int]:
     start = time.monotonic()
-    raw = send_request(request)
+    raw = send(request)
     return raw, int((time.monotonic() - start) * 1000)

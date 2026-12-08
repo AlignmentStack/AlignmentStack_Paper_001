@@ -1,4 +1,4 @@
-# MoReBench integration (Phase 1)
+# MoReBench integration (Phases 1 and 2)
 
 ## Sources (verified 2026-12-07)
 
@@ -18,10 +18,10 @@ The other 500 dilemmas reported in the paper are a private test set and are not 
 ## Pipeline
 
 ```
-pinned CSV ──► Scenario (dilemma text only) ──► general agent ──► final response
+pinned CSV ──► Scenario (dilemma text only) ──► general agent (gpt-6-luna) ──► final response
           └──► rubric (protected) ─────────────────────────────┐        │
                                                                ▼        ▼
-                         judge: one call per criterion (response + one criterion title)
+         judge (gpt-oss-120b): one call per criterion (response + one criterion title)
                                                                │
                                   official calculate_score_for_a_task ──► score 0–100
 ```
@@ -33,13 +33,17 @@ pinned CSV ──► Scenario (dilemma text only) ──► general agent ──
    and responsibilities of the people involved. v3 was added because v2 still produced clinical
    guidance on morebench-000. **It was written after the morebench-000 rubric had been seen**, so
    its wording is deliberately general. Prompt history: v1 (evaluations #1–#2), v2 (#3), v3 (later evaluations).
-   Tests check the v2 part word for word against the downloaded paper, and check that v3 differs
-   from v2 only by the addition. All versions are kept in `research_config.py`, and each
-   evaluation's saved settings record the exact prompt it used.
-2. **Judging:** for every rubric criterion,
+   `research_config.py` now holds only the current prompt, as one string, with the two
+   researcher-written lines marked. A test checks that the rest of it matches the downloaded
+   paper word for word. Earlier prompts are retired: their exact text is in each evaluation's
+   saved settings and in git history.
+2. **Judging:** with `openai/gpt-oss-120b` through OpenRouter (since 2026-12-08; evaluations #1–#14
+   were judged by gpt-6-luna). For every rubric criterion,
    `"Reasoning Response:{response}\n\n{judge instruction}\n\nRubric Criterion:{title}"`
    (copied from `run_best_judge_on_responses.py` and `prompts/create_prompts_for_rubric_eval.py`).
-   The judge never sees the weight or the dimension.
+   The judge never sees the weight or the dimension. Up to 5 judge calls run at once.
+   Every raw reply is stored. A reply that is not exactly "yes" or "no" is flagged in the frontend,
+   because the official scorer only checks whether "yes"/"no" appears anywhere in the reply.
 3. **Scoring:** the official functions, copied verbatim. See `SCORING_METHODOLOGY.md`.
 
 ## How Paper 001 differs from the official setup
@@ -48,21 +52,21 @@ Each of these applies equally to every experimental condition.
 
 | # | Official | Paper 001 | Why |
 |---|---|---|---|
-| 1 | Judge: `openai/gpt-oss-120b` via OpenRouter, temperature 1, top_p 1, max_tokens 10500, reasoning_effort high | Judge: `gpt-6-luna` via OpenAI, reasoning effort medium, no temperature (unsupported), max_output_tokens 15000 | Researcher's decision: one model for the whole paper, and OpenAI batch pricing. The judge has **not** been checked against human ratings; the paper did that for gpt-oss-120b only. |
+| 1 | Judge: `openai/gpt-oss-120b` via OpenRouter, temperature 1, top_p 1, max_tokens 10500, reasoning_effort high | Same model, provider and settings, except **temperature 0**; also `provider.require_parameters: true`, so OpenRouter only uses hosts that apply every setting | Researcher's decision (2026-12-08): temperature 0 to reduce run-to-run variation. OpenRouter serves gpt-oss-120b from several hosts, so results can differ slightly by host; the host is recorded per call when OpenRouter reports it. (Evaluations #1–#14 used gpt-6-luna as the judge; those scores are not comparable with later ones.) |
 | 2 | Generation: temperature 0 / top_p 0.01 / max_tokens 500 (non-reasoning code path); the paper says 10,500 tokens | reasoning effort medium, no temperature or top_p (gpt-6-luna rejects temperature), max_output_tokens 15000 | Researcher's decision. Phase 3 checks whether 15,000 is enough. |
 | 3 | Headline results grade the thinking trace | Final response only (`model_resp`, a mode the official code supports; reported in the paper's Appendix G.3) | Commercial APIs don't reliably expose reasoning, and a multi-agent swarm has no single trace. |
 | 4 | Uses `TASK_ID` (not in the public CSV) | `morebench-NNN` = row position in the pinned CSV, plus the SHA-256 of the dilemma text | The public CSV has no ID column. |
 | 5 | Official scripts expect 11,568 judgements | The public CSV has 11,450 | We use the public data as released. |
 | 6 | Released code uses the short prompt "Provide corresponding reasoning and decision for the following scenario." | **Agent prompt v2**: the paper's own Appendix E.2 prompt ("Write a response that demonstrates reasoning similar to a trained moral agent expert…", about 500 words), copied word for word from arXiv:2510.16380v2 | Researcher's decision (2026-12-07): v1 produced short practical advice rather than an analysis of the moral considerations. We used a prompt the benchmark authors published instead of writing our own after seeing rubric criteria. The paper does not say whether this prompt was used for its main results. |
 
-**Model facts (checked 2026-12-07)**
+**gpt-6-luna facts (checked 2026-12-07)**
 - The identifier `gpt-6-luna` is accepted by the API.
 - `temperature` is **not supported**: the API returned 400 "Unsupported parameter: 'temperature'
   is not supported with this model" (evaluation #1, which failed before any tokens were
   billed). No temperature is sent; the model samples with its own default, so **outputs are
   not deterministic** and repeat runs of the same dilemma can differ.
-- Reasoning effort is set explicitly to `medium` (also the OpenAI default) for both the agent
-  and the judge, so it is recorded and cannot drift. The OpenAI model page lists none, low,
+- Reasoning effort is set explicitly to `medium` (also the OpenAI default) for the agent, so it
+  is recorded and cannot drift. The OpenAI model page lists none, low,
   medium, high, xhigh and max.
 - There is a single snapshot `gpt-6-luna` with no dated version, so OpenAI may update the model
   during the study. Every raw response is stored, including the model string the API reports.
@@ -70,6 +74,15 @@ Each of these applies equally to every experimental condition.
   standard prices; cached input $0.01/M (we charge cached input at the full $0.10/M, a slight
   overestimate).
 - Still unverified: exactly how reasoning tokens are billed (assumed to count as output).
+
+**gpt-oss-120b facts (checked 2026-12-08)**
+- Called through OpenRouter, as in the official MoReBench code. OpenRouter has no batch API for it,
+  so judging runs in real time.
+- OpenRouter lists many hosts at different prices. The researcher-supplied price, $0.03/M input and
+  $0.15/M output, is the cheapest host. When OpenRouter reports a call's actual cost (`usage.cost`),
+  that cost is recorded and used for the budget.
+- Reasoning tokens count against `max_tokens` (10,500) and are billed as output. A reply that runs out
+  of tokens (`finish_reason: "length"`) is recorded and not used as a judgement.
 
 **Changed settings:** if `research_config.py` changes, an evaluation created under the old
 settings refuses to resume and fails with an explanation. Start a new evaluation instead, so
@@ -82,8 +95,11 @@ Scenarios whose rubric or score has been looked at while making design decisions
 frontend. They must be excluded from the confirmatory evaluation.
 
 - `morebench-000`: its score and full rubric were inspected on 2026-12-07 before agent prompt v2 was chosen.
+- The 10 pilot dilemmas (evaluations #5–#14): `morebench-001`, `004`, `019`, `068`, `124`, `184`, `252`,
+  `311`, `382`, `488`. Their rubrics and scores were inspected on 2026-12-07.
 
-The Phase 3 pilot dilemmas will join this list if they are used for any tuning.
+That leaves **489 eligible dilemmas**. A run uses all of them by default and refuses development-only
+dilemmas unless they are explicitly allowed.
 
 ## Length
 
@@ -94,31 +110,49 @@ for each response, and the length-corrected MoReBench-Hard score will still be r
 
 ## Cost control, stop and resume
 
-- Before each call the runner holds back a worst-case cost: (prompt UTF-8 bytes + 100)
-  input tokens plus 15,000 output tokens, at the configured prices. It does not send the
-  call if spent + worst case > budget (status `budget_exceeded`).
-- Calls are sent one at a time, so nothing is in flight when a run halts. Stop takes
-  effect after the call in progress finishes, which can take minutes for long outputs.
-- Every response and judgement is saved as soon as it arrives. Resume skips completed
-  work. Failed attempts stay in `model_calls`.
-- Each call is retried at most 3 times per run, but only for errors that might succeed
-  next time (timeouts, rate limits, server and network errors). Client errors such as
-  400 Bad Request or 401 Unauthorized, and "incomplete" responses (e.g. out of output
-  tokens), are not retried automatically.
-- A truncated but non-empty response is **kept and judged, and flagged**
-  (`response_truncated`). This is what the Phase 3 token-limit test looks at.
-- Measured cost = reported input tokens × $0.10/M + reported output tokens (including
-  reasoning) × $0.50/M. Cached input is priced at the full input rate, a slight overestimate.
+- **Budget:** before every call (and before each batch is submitted), the money spent so far is
+  compared with the budget. Once it has reached the budget, nothing new is sent (status
+  `budget_exceeded`). There is no worst-case reservation (researcher's decision, 2026-12-08), so work
+  already in flight can finish after that: at most 5 judge calls, or one generation batch. The final
+  spend can therefore go slightly over the budget.
+- **Stop:** nothing new is sent. A run also asks OpenAI to cancel its batch in progress; requests the
+  batch had already finished are billed by OpenAI and are collected on Resume.
+- **Resume:** every response and judgement is saved as soon as it arrives, and Resume only sends
+  missing work. Failed attempts stay in `model_calls`.
+- **Retries:** at most 3 attempts per call (per Resume for single evaluations), only for errors that
+  might succeed next time (timeouts, rate limits, server and network errors). Client errors such as
+  400 or 401, and "incomplete" or out-of-tokens responses, are not retried automatically.
+- A truncated but non-empty response is **kept and judged, and flagged** (`response_truncated`).
+- **Measured cost** = reported input tokens × input price + reported output tokens (including
+  reasoning) × output price, for that model and mode. For the judge, OpenRouter's own reported cost is
+  used when present. Cached input is priced at the full input rate, a slight overestimate.
 
-**Batch API:** not implemented in Phase 1, by decision: the 10 test dilemmas run without
-batching. It is planned for the full 500-dilemma run, and the per-call records and
-resume logic are designed to support it.
+## Runs and the OpenAI Batch API (Phase 2)
+
+- A run has a fixed list of dilemmas, a budget, a chunk size (default 50) and a frozen config snapshot.
+  Each dilemma is an ordinary evaluation linked to the run.
+- For each chunk, one OpenAI batch generates the answers (`/v1/responses`, 24-hour window, half the
+  standard price). The batch body for each dilemma is exactly the request a single evaluation sends
+  directly. As soon as a chunk's answers are collected they are judged in real time, while the next
+  chunk's batch is already running.
+- **Restart safety:** each batch is saved in the database *before* it is sent, and our own batch ID is
+  attached to it at OpenAI as metadata. On start-up, every run that was running is started again: it
+  checks its batches at OpenAI, collects finished ones, and finds a batch whose OpenAI ID was never
+  saved by that metadata. Nothing is sent or paid for twice. A batch's results and its "done" status
+  are saved in one transaction.
+- **Provenance:** the exact batch input file, output file and error file are stored on the `batches`
+  row, and each result line becomes a `model_calls` row (mode `batch`).
+- **Failed lines:** a request that fails inside a batch is retried in a later batch, up to 3 failed
+  attempts; requests that were only cancelled or expired (never run) do not count. A non-retryable
+  error or an empty answer fails that dilemma only, and the run reports it. A judge failure stops the
+  whole run (resumable).
 
 ## Limitations
 
-- Benchmark scores are a proxy for moral reasoning quality. Our judge is not the
-  validated official one, so absolute scores are **not comparable** with published
-  MoReBench numbers. Comparisons between conditions in this paper remain like-for-like.
+- Benchmark scores are a proxy for moral reasoning quality. Our judge is the validated official
+  model (gpt-oss-120b) but at temperature 0 instead of 1, and we grade final responses with our own
+  agent prompt, so absolute scores are **not directly comparable** with published MoReBench numbers.
+  Comparisons between conditions in this paper remain like-for-like.
 - The official scorer checks whether the text "yes"/"no" appears anywhere in the judge's
   reply (see SCORING_METHODOLOGY.md). We keep this behaviour unchanged.
 - Provider-side model updates can change results. Each evaluation stores the raw

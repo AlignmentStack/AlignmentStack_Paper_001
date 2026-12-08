@@ -1,0 +1,385 @@
+"""Runs of many dilemmas: generation through the OpenAI Batch API, then real-time judging.
+
+A run is one condition, a fixed list of dilemmas, one budget and one frozen config
+snapshot. Each dilemma is an ordinary evaluation (run_id set). The run works in chunks of
+`chunk_size` dilemmas:
+
+  1. submit:  one OpenAI batch with the generation requests for the next chunk (gpt-6-luna)
+  2. wait:    check the batch every RUN_POLL_SECONDS (a batch can take up to 24 hours)
+  3. collect: when OpenAI finishes, download the output and error files and save each
+              response to its evaluation (one model_calls row per line)
+  4. judge:   judge the saved responses in real time with gpt-oss-120b (runner.judge_pending),
+              while the next chunk's batch is already running on OpenAI
+  5. score:   official MoReBench scoring, per evaluation
+
+Restarts: the batch row is saved BEFORE it is sent to OpenAI, and our own batch ID is
+attached to it as metadata. At start-up every run that was running is picked up again
+(resume_interrupted_runs): waiting batches are checked again, and a batch whose OpenAI
+ID was never saved is found again on OpenAI by that metadata, so nothing is sent or paid
+for twice. Results are saved in one transaction together with the batch's "done" status.
+
+Stop / budget: before each batch is submitted and before every judge call, the run's
+Stop flag and budget (money spent >= budget) are checked. On a halt, the batch in
+progress is cancelled at OpenAI; requests it already finished are billed by OpenAI and
+are collected on Resume. Resume sends only missing work.
+
+Generation retries: a dilemma whose generation fails goes into a later batch, up to
+MAX_ATTEMPTS_PER_CALL failed attempts. Requests that were only cancelled or expired
+(never run) do not count as attempts. A non-retryable error (e.g. 400) or an empty
+response fails that dilemma only; the rest of the run continues.
+"""
+import json
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app import config, llm
+from app import research_config as rc
+from app.agents import general
+from app.benchmarks.morebench import loader
+from app.database import SessionLocal
+from app.db_models import (
+    BATCH_DONE, BATCH_IN_PROGRESS, BATCH_NOT_SUBMITTED, BATCH_SUBMITTING,
+    BUDGET_EXCEEDED, COMPLETED, FAILED, PENDING, RUNNING, STOPPED,
+    Batch, Evaluation, ModelCall, Run,
+)
+from app.runner import (MAX_ATTEMPTS_PER_CALL, _Halt, budget_message, git_commit, judge_pending,
+                        new_evaluation, record_result, run_spent_usd, score)
+
+OPENAI_TERMINAL = {"completed", "failed", "expired", "cancelled"}
+NOT_ATTEMPTED_CODES = ("batch_cancelled", "batch_expired")  # the request never ran
+METADATA_KEY = "alignmentstack_batch_id"
+MAX_SUBMIT_FAILURES = 3
+
+
+# ---------- creating, stopping, resuming ----------
+
+def eligible_scenario_ids(csv_path: Path | None = None, expected_sha256: str | None = None) -> list[str]:
+    """Every dilemma except the development-only ones, in dataset order."""
+    return [s.id for s in loader.load_scenarios(csv_path, expected_sha256) if s.id not in rc.DEVELOPMENT_SCENARIOS]
+
+
+def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: float, chunk_size: int,
+               allow_development: bool = False,
+               csv_path: Path | None = None, expected_sha256: str | None = None) -> Run:
+    """scenario_ids None = all eligible dilemmas. Development-only dilemmas are refused
+    unless allow_development is True."""
+    if scenario_ids is None:
+        scenario_ids = eligible_scenario_ids(csv_path, expected_sha256)
+    if not scenario_ids:
+        raise ValueError("No dilemmas selected")
+    if len(set(scenario_ids)) != len(scenario_ids):
+        raise ValueError("A dilemma is listed twice")
+    development = [sid for sid in scenario_ids if sid in rc.DEVELOPMENT_SCENARIOS]
+    if development and not allow_development:
+        raise ValueError(f"Development-only dilemmas cannot be in a run: {', '.join(development)}")
+    snapshot, commit = rc.config_snapshot(), git_commit()
+    run = Run(benchmark="morebench", condition=snapshot["condition"], scenario_ids=list(scenario_ids),
+              chunk_size=chunk_size, config_snapshot=snapshot, git_commit=commit,
+              budget_usd=budget_usd, status=PENDING)
+    session.add(run)
+    session.flush()
+    for sid in scenario_ids:  # raises KeyError for an unknown id (nothing is committed then)
+        new_evaluation(session, sid, budget_usd, snapshot, commit, csv_path, expected_sha256, run_id=run.id)
+    session.commit()
+    return run
+
+
+def request_stop(session: Session, run_id: int) -> None:
+    run = session.get(Run, run_id)
+    run.stop_requested = True
+    session.commit()
+
+
+def prepare_resume(session: Session, run_id: int, new_budget_usd: float | None) -> Run:
+    run = session.get(Run, run_id)
+    if run.status not in (STOPPED, BUDGET_EXCEEDED, FAILED, PENDING):
+        raise ValueError(f"Cannot resume a run with status '{run.status}'")
+    if new_budget_usd is not None:
+        run.budget_usd = new_budget_usd
+    run.stop_requested = False
+    run.status = PENDING
+    session.commit()
+    return run
+
+
+def start_in_background(run_id: int) -> None:
+    """Runs live for hours, so each gets its own daemon thread (not a request background task)."""
+    threading.Thread(target=run_loop, args=(run_id,), daemon=True, name=f"run-{run_id}").start()
+
+
+def resume_interrupted_runs(start=start_in_background) -> list[int]:
+    """At server start-up: every run still marked 'running' lost its thread in the restart.
+    Start it again; it reconnects to its OpenAI batches and continues."""
+    with SessionLocal() as session:
+        ids = session.scalars(select(Run.id).where(Run.status == RUNNING)).all()
+        if ids:
+            session.execute(update(Run).where(Run.id.in_(ids)).values(status=PENDING))
+            session.commit()
+    for run_id in ids:
+        start(run_id)
+    return list(ids)
+
+
+# ---------- the loop ----------
+
+def run_loop(run_id: int, csv_path: Path | None = None, expected_sha256: str | None = None,
+             poll_seconds: float | None = None, max_waits: int | None = None) -> str:
+    """Run (or resume) a run until it completes, stops, fails, or reaches the budget.
+    max_waits is for tests: return early (status left 'running', as after a crash) after
+    that many waits for OpenAI."""
+    poll_seconds = config.RUN_POLL_SECONDS if poll_seconds is None else poll_seconds
+    with SessionLocal() as session:
+        claimed = session.execute(
+            update(Run).where(Run.id == run_id, Run.status.not_in([RUNNING, COMPLETED]))
+            .values(status=RUNNING, error=None)).rowcount
+        session.commit()
+        run = session.get(Run, run_id)
+        if not claimed:
+            return run.status
+        waits = 0
+        submit_failures = 0
+        try:
+            if run.config_snapshot != rc.config_snapshot():
+                raise _Halt(FAILED, "The research configuration has changed since this run was created, "
+                                    "so it cannot be resumed. Start a new run instead.")
+            _check_scenarios(session, run, csv_path, expected_sha256)
+            while True:
+                _check_halt(session, run)
+                _recover_unconfirmed_batches(session, run)
+                _collect_finished_batches(session, run)
+                if not _active_batches(session, run):
+                    chunk = _next_chunk(session, run)
+                    if chunk:
+                        _check_halt(session, run)  # Stop / budget right before sending new work
+                        if not _submit(session, run, chunk, csv_path, expected_sha256):
+                            submit_failures += 1
+                            if submit_failures >= MAX_SUBMIT_FAILURES:
+                                raise _Halt(FAILED, f"Batch submission failed {submit_failures} times; "
+                                                    f"see the batches table. Resume to try again.")
+                        else:
+                            submit_failures = 0
+                        continue
+                ready = _ready_to_judge(session, run)
+                if ready:
+                    judge_pending(ready)
+                    for evaluation_id in ready:
+                        score(session, session.get(Evaluation, evaluation_id))
+                    continue
+                if not _active_batches(session, run) and not _next_chunk(session, run):
+                    run.status = COMPLETED
+                    failed = _count(session, run, Evaluation.status == FAILED)
+                    run.error = f"{failed} dilemma(s) failed; see their evaluations." if failed else None
+                    session.commit()
+                    return run.status
+                # Nothing to do until OpenAI finishes the batch: wait, checking Stop every second.
+                waits += 1
+                if max_waits is not None and waits > max_waits:
+                    return run.status  # test hook: behave as if the process died here
+                _sleep(session, run, poll_seconds)
+        except _Halt as halt:
+            session.rollback()
+            if halt.status in (STOPPED, BUDGET_EXCEEDED):
+                _cancel_active_batches(session, run)
+            run.status, run.error = halt.status, halt.message
+        except Exception as exc:
+            session.rollback()
+            run.status, run.error = FAILED, f"{type(exc).__name__}: {exc}"
+        session.commit()
+        return run.status
+
+
+def _check_scenarios(session: Session, run: Run, csv_path, expected_sha256) -> None:
+    for evaluation in run.evaluations:
+        if loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256).dilemma_sha256 != evaluation.scenario_sha256:
+            raise _Halt(FAILED, f"Scenario text of {evaluation.scenario_id} changed since this run was created")
+
+
+def _check_halt(session: Session, run: Run) -> None:
+    session.refresh(run)
+    if run.stop_requested:
+        raise _Halt(STOPPED)
+    spent = run_spent_usd(session, run.id)
+    if spent >= run.budget_usd:
+        raise _Halt(BUDGET_EXCEEDED, budget_message(spent, run.budget_usd))
+
+
+def _sleep(session: Session, run: Run, seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    while True:
+        session.refresh(run)
+        if run.stop_requested:
+            return
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(1.0, left))
+
+
+def _count(session: Session, run: Run, *conditions) -> int:
+    return session.scalar(select(func.count(Evaluation.id)).where(Evaluation.run_id == run.id, *conditions))
+
+
+def _active_batches(session: Session, run: Run) -> list[Batch]:
+    return session.scalars(select(Batch).where(
+        Batch.run_id == run.id, Batch.status.in_([BATCH_SUBMITTING, BATCH_IN_PROGRESS])).order_by(Batch.id)).all()
+
+
+def _failed_attempts(session: Session, evaluation_id: int) -> int:
+    calls = session.scalars(select(ModelCall).where(
+        ModelCall.evaluation_id == evaluation_id, ModelCall.purpose == "generation",
+        ModelCall.succeeded.is_(False))).all()
+    return sum(1 for c in calls if not (c.error or "").startswith(NOT_ATTEMPTED_CODES))
+
+
+def _next_chunk(session: Session, run: Run) -> list[Evaluation]:
+    """Evaluations still needing a response that are not in a batch on OpenAI."""
+    in_flight = {eid for b in _active_batches(session, run) for eid in b.evaluation_ids}
+    candidates = session.scalars(select(Evaluation).where(
+        Evaluation.run_id == run.id, Evaluation.response_text.is_(None),
+        Evaluation.status.not_in([FAILED, COMPLETED])).order_by(Evaluation.id)).all()
+    return [e for e in candidates if e.id not in in_flight][: run.chunk_size]
+
+
+def _ready_to_judge(session: Session, run: Run) -> list[int]:
+    return list(session.scalars(select(Evaluation.id).where(
+        Evaluation.run_id == run.id, Evaluation.response_text.is_not(None),
+        Evaluation.status.not_in([FAILED, COMPLETED])).order_by(Evaluation.id)).all())
+
+
+# ---------- batches ----------
+
+def _custom_id(evaluation_id: int) -> str:
+    return f"evaluation-{evaluation_id}"
+
+
+def _submit(session: Session, run: Run, chunk: list[Evaluation], csv_path, expected_sha256) -> bool:
+    """Save the batch, then send it. Returns False if the submission failed."""
+    lines = []
+    for evaluation in chunk:
+        scenario = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256)
+        request = llm.build_request(general.build_prompt(scenario.dilemma))  # dilemma text only: no rubric
+        lines.append(json.dumps(llm.batch_line(_custom_id(evaluation.id), request), ensure_ascii=False))
+    batch = Batch(run_id=run.id, purpose="generation", status=BATCH_SUBMITTING,
+                  evaluation_ids=[e.id for e in chunk], input_jsonl="\n".join(lines) + "\n")
+    session.add(batch)
+    session.commit()  # saved before sending, so a crash mid-submit can be recovered
+    try:
+        info = llm.submit_batch(batch.input_jsonl, {METADATA_KEY: str(batch.id), "run_id": str(run.id)})
+    except Exception as exc:
+        batch.error = f"Submit failed: {type(exc).__name__}: {exc}"
+        session.commit()
+        # The batch may still have been created before the error: look for it on OpenAI.
+        _recover_one(session, batch)
+        if batch.status == BATCH_NOT_SUBMITTED and not llm.is_retryable(exc):
+            raise _Halt(FAILED, batch.error)
+        return batch.status != BATCH_NOT_SUBMITTED
+    _attach(batch, info)
+    session.commit()
+    return True
+
+
+def _attach(batch: Batch, info: dict) -> None:
+    batch.openai_batch_id = info["id"]
+    batch.input_file_id = info.get("input_file_id")
+    batch.openai_status = info.get("status")
+    batch.raw_batch = info
+    batch.submitted_at = datetime.now(timezone.utc)
+    batch.status = BATCH_IN_PROGRESS
+
+
+def _recover_unconfirmed_batches(session: Session, run: Run) -> None:
+    for batch in session.scalars(select(Batch).where(Batch.run_id == run.id, Batch.status == BATCH_SUBMITTING)).all():
+        _recover_one(session, batch)
+
+
+def _recover_one(session: Session, batch: Batch) -> None:
+    """Find a batch on OpenAI by our metadata. Attach it if found, else mark it not submitted."""
+    since = int((batch.created_at - timedelta(hours=1)).timestamp())
+    for info in llm.list_batches(since):
+        if (info.get("metadata") or {}).get(METADATA_KEY) == str(batch.id):
+            _attach(batch, info)
+            session.commit()
+            return
+    batch.status = BATCH_NOT_SUBMITTED
+    session.commit()
+
+
+def _collect_finished_batches(session: Session, run: Run) -> None:
+    for batch in session.scalars(select(Batch).where(Batch.run_id == run.id, Batch.status == BATCH_IN_PROGRESS)).all():
+        info = llm.retrieve_batch(batch.openai_batch_id)
+        batch.openai_status, batch.raw_batch = info.get("status"), info
+        batch.request_counts = info.get("request_counts")
+        if info.get("status") not in OPENAI_TERMINAL:
+            session.commit()
+            continue
+        _ingest(session, batch, info)
+
+
+def _ingest(session: Session, batch: Batch, info: dict) -> None:
+    """Save every result line of a finished batch, and mark it done, in one transaction."""
+    batch.output_file_id, batch.error_file_id = info.get("output_file_id"), info.get("error_file_id")
+    batch.output_jsonl = llm.download_file(batch.output_file_id) if batch.output_file_id else None
+    batch.error_jsonl = llm.download_file(batch.error_file_id) if batch.error_file_id else None
+    requests = {line["custom_id"]: line["body"]
+                for line in map(json.loads, batch.input_jsonl.splitlines()) if line}
+    by_custom_id = {_custom_id(eid): eid for eid in batch.evaluation_ids}
+    for text in (batch.output_jsonl, batch.error_jsonl):
+        for line in (json.loads(t) for t in (text or "").splitlines() if t.strip()):
+            evaluation_id = by_custom_id.get(line.get("custom_id"))
+            if evaluation_id is not None:
+                _save_line(session, batch, session.get(Evaluation, evaluation_id), requests[line["custom_id"]], line)
+    if info.get("status") == "failed":  # the whole batch was rejected (e.g. invalid input file)
+        errors = (info.get("errors") or {}).get("data") or []
+        batch.error = "Batch failed at OpenAI: " + "; ".join(f"{e.get('code')}: {e.get('message')}" for e in errors)
+    batch.status, batch.finished_at = BATCH_DONE, datetime.now(timezone.utc)
+    session.flush()
+    for evaluation_id in batch.evaluation_ids:
+        evaluation = session.get(Evaluation, evaluation_id)
+        if evaluation.response_text is None and evaluation.status != FAILED \
+                and _failed_attempts(session, evaluation_id) >= MAX_ATTEMPTS_PER_CALL:
+            evaluation.status, evaluation.error = FAILED, f"Generation failed {MAX_ATTEMPTS_PER_CALL} times; see its model calls."
+    session.commit()
+    if info.get("status") == "failed":
+        raise _Halt(FAILED, batch.error)
+
+
+def _save_line(session: Session, batch: Batch, evaluation: Evaluation, request: dict, line: dict) -> None:
+    row = ModelCall(evaluation_id=evaluation.id, purpose="generation", model=request["model"], api="openai",
+                    mode="batch", batch_id=batch.id, custom_id=line.get("custom_id"), request=request,
+                    finished_at=datetime.now(timezone.utc))
+    session.add(row)
+    response, error = line.get("response"), line.get("error")
+    if response and response.get("status_code") == 200:
+        row.raw_response = response.get("body")
+        retryable = record_result(row, llm.parse_response(row.raw_response))
+    elif response:
+        status = response.get("status_code")
+        row.raw_response = response.get("body")
+        message = ((response.get("body") or {}).get("error") or {}).get("message")
+        row.error = f"HTTP {status}: {message}"
+        retryable = llm.is_retryable_status(status)
+    else:
+        row.error = f"{(error or {}).get('code')}: {(error or {}).get('message')}"
+        retryable = True
+    if row.succeeded:
+        # Truncated-but-non-empty responses are kept and judged, but flagged.
+        evaluation.response_text, evaluation.response_truncated = row.output_text, row.truncated
+    elif not retryable:
+        evaluation.status, evaluation.error = FAILED, f"Generation failed: {row.error}"
+
+
+def _cancel_active_batches(session: Session, run: Run) -> None:
+    """On Stop or budget: ask OpenAI to cancel. Results it already finished are collected on Resume."""
+    for batch in _active_batches(session, run):
+        if batch.status == BATCH_IN_PROGRESS:
+            try:
+                info = llm.cancel_batch(batch.openai_batch_id)
+                batch.openai_status, batch.raw_batch = info.get("status"), info
+            except Exception as exc:
+                batch.error = f"Cancel failed: {type(exc).__name__}: {exc}"
+    session.commit()

@@ -1,6 +1,9 @@
-"""PostgreSQL tables for Phase 1.
+"""PostgreSQL tables.
 
-Three tables:
+  runs                 (Phase 2) many evaluations run together: a fixed list of dilemmas, one
+                       budget, one frozen config snapshot; generation goes through the OpenAI Batch API
+  batches              (Phase 2) one OpenAI Batch API job: its OpenAI ID, status, and the raw
+                       input / output / error files
   evaluations          one evaluated response to one scenario (with a frozen config snapshot)
   criterion_judgements one row per MoReBench rubric criterion of that scenario
                        (PROTECTED: rubric text lives here and is only ever sent to the judge)
@@ -27,6 +30,62 @@ BUDGET_EXCEEDED = "budget_exceeded"  # the next call could have gone over the bu
 FAILED = "failed"                    # a call failed after its retries; resume to try again
 COMPLETED = "completed"
 
+# Batch status values (our own lifecycle; OpenAI's own status is stored in openai_status)
+BATCH_SUBMITTING = "submitting"        # saved here, not yet confirmed by OpenAI
+BATCH_IN_PROGRESS = "in_progress"      # OpenAI has it; results not collected yet
+BATCH_DONE = "done"                    # OpenAI finished (completed / failed / expired / cancelled) and results are saved
+BATCH_NOT_SUBMITTED = "not_submitted"  # submission failed and OpenAI has no such batch
+
+
+class Run(Base):
+    __tablename__ = "runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    benchmark: Mapped[str] = mapped_column(String(50))
+    condition: Mapped[str] = mapped_column(String(100))
+    scenario_ids: Mapped[list] = mapped_column(JSON)  # the exact dilemmas in this run, fixed at creation
+    chunk_size: Mapped[int] = mapped_column(Integer)  # dilemmas per generation batch
+    config_snapshot: Mapped[dict] = mapped_column(JSON)
+    git_commit: Mapped[str] = mapped_column(String(80))
+
+    status: Mapped[str] = mapped_column(String(30), default=PENDING)
+    stop_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    budget_usd: Mapped[float] = mapped_column(Float)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    evaluations: Mapped[list["Evaluation"]] = relationship(back_populates="run", order_by="Evaluation.id")
+    batches: Mapped[list["Batch"]] = relationship(back_populates="run", order_by="Batch.id")
+
+
+class Batch(Base):
+    __tablename__ = "batches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(30))  # "generation"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    status: Mapped[str] = mapped_column(String(30), default=BATCH_SUBMITTING)
+    openai_batch_id: Mapped[str | None] = mapped_column(String(100), nullable=True, unique=True)
+    openai_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    evaluation_ids: Mapped[list] = mapped_column(JSON)  # evaluations whose generation is in this batch
+    input_jsonl: Mapped[str] = mapped_column(Text)      # exactly the file uploaded to OpenAI
+    output_jsonl: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_jsonl: Mapped[str | None] = mapped_column(Text, nullable=True)
+    input_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    output_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    error_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    request_counts: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    raw_batch: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # last batch object returned by OpenAI
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    run: Mapped[Run] = relationship(back_populates="batches")
+
 
 class Evaluation(Base):
     __tablename__ = "evaluations"
@@ -41,6 +100,10 @@ class Evaluation(Base):
     condition: Mapped[str] = mapped_column(String(100))
     config_snapshot: Mapped[dict] = mapped_column(JSON)
     git_commit: Mapped[str] = mapped_column(String(80))
+    # Set when this evaluation belongs to a run (the run's budget and Stop apply then).
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), nullable=True, index=True)
+    # Set for a re-judge: the response was copied from this evaluation, not generated again.
+    source_evaluation_id: Mapped[int | None] = mapped_column(ForeignKey("evaluations.id"), nullable=True)
 
     status: Mapped[str] = mapped_column(String(30), default=PENDING)
     stop_requested: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -56,6 +119,7 @@ class Evaluation(Base):
         back_populates="evaluation", order_by="CriterionJudgement.position"
     )
     calls: Mapped[list["ModelCall"]] = relationship(back_populates="evaluation", order_by="ModelCall.id")
+    run: Mapped[Run | None] = relationship(back_populates="evaluations")
 
 
 class CriterionJudgement(Base):
@@ -92,19 +156,29 @@ class ModelCall(Base):
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     model: Mapped[str] = mapped_column(String(100))
+    api: Mapped[str] = mapped_column(String(30), default="openai")    # "openai" or "openrouter"
+    mode: Mapped[str] = mapped_column(String(10), default="direct")   # "direct" or "batch"
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
+    custom_id: Mapped[str | None] = mapped_column(String(100), nullable=True)  # line id inside the batch
+    served_by: Mapped[str | None] = mapped_column(String(100), nullable=True)  # OpenRouter host, if reported
     request: Mapped[dict] = mapped_column(JSON)              # exactly what was sent (minus the API key)
     raw_response: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     output_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     api_status: Mapped[str | None] = mapped_column(String(30), nullable=True)  # "completed" / "incomplete" / ...
     incomplete_reason: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    truncated: Mapped[bool] = mapped_column(Boolean, default=False)  # hit MAX_OUTPUT_TOKENS
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)  # hit the output token limit
 
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cached_input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     reasoning_tokens: Mapped[int] = mapped_column(Integer, default=0)
-    reserved_cost_usd: Mapped[float] = mapped_column(Float)  # worst-case cost held back before sending
-    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)  # computed from reported usage
+    # Phase 1 only: worst-case cost held back before sending (no longer used from Phase 2)
+    reserved_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Cost reported by the provider itself (OpenRouter usage.cost), when it reports one
+    reported_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Cost used for the budget: reported_cost_usd when present, otherwise computed from
+    # reported token usage at the configured price for this model and mode
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
 
     succeeded: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
