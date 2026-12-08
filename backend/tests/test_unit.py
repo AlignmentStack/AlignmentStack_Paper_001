@@ -183,10 +183,12 @@ def test_cost_calculation_by_hand():
 # ---------- judge (gpt-oss-120b via OpenRouter) ----------
 
 
-def test_judge_request_matches_official_call_except_temperature():
+def test_judge_request_matches_official_call():
+    """The official MoReBench judge call (temperature 1, top_p 1, 10,500 tokens, reasoning high),
+    plus OpenRouter's require_parameters."""
     req = judge_llm.build_request("PROMPT")
     assert req == {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "PROMPT"}],
-                   "temperature": 0.0, "top_p": 1.0, "max_tokens": 10500, "reasoning_effort": "high",
+                   "temperature": 1.0, "top_p": 1.0, "max_tokens": 10500, "reasoning_effort": "high",
                    "provider": {"require_parameters": True}}
 
 
