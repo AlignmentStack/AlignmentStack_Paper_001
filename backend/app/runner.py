@@ -23,6 +23,7 @@ Nothing is overwritten: failed attempts stay in model_calls.
 """
 import subprocess
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,6 +44,15 @@ from app.db_models import (
 )
 
 MAX_ATTEMPTS_PER_CALL = 3  # per run; pressing Resume allows 3 more
+# Seconds to wait before the 2nd and the 3rd attempt, so a rate limit (429) or a provider
+# outage has time to clear instead of using up all attempts at once. Not a research setting:
+# it changes only when a call is sent, never what is sent.
+RETRY_WAIT_SECONDS = (10, 60)
+
+
+def wait_before_retry(failed_attempts: int) -> None:
+    """Sleep before the next attempt, after `failed_attempts` failures (1 or 2)."""
+    time.sleep(RETRY_WAIT_SECONDS[min(failed_attempts, len(RETRY_WAIT_SECONDS)) - 1])
 
 
 class _Halt(Exception):
@@ -204,7 +214,9 @@ def _call(session: Session, evaluation: Evaluation, purpose: str, api: ModuleTyp
 
 def _generate(session: Session, evaluation: Evaluation, scenario: loader.Scenario) -> None:
     prompt = general.build_prompt(scenario.dilemma)  # dilemma text only: no rubric
-    for _ in range(MAX_ATTEMPTS_PER_CALL):
+    for attempt in range(MAX_ATTEMPTS_PER_CALL):
+        if attempt:
+            wait_before_retry(attempt)
         row, retryable = _call(session, evaluation, "generation", llm, prompt)
         if row.succeeded:
             evaluation.response_text = row.output_text
@@ -245,7 +257,9 @@ def judge_pending(evaluation_ids: list[int]) -> None:
             evaluation = criterion.evaluation
             prompt = judge.build_prompt(evaluation.response_text, criterion.title)
             row = None
-            for _ in range(MAX_ATTEMPTS_PER_CALL):
+            for attempt in range(MAX_ATTEMPTS_PER_CALL):
+                if attempt:
+                    wait_before_retry(attempt)
                 if first_halt:
                     return
                 try:

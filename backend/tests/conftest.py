@@ -217,6 +217,16 @@ class FakeBatchAPI:
         return [self._public(b) for b in reversed(self.batches) if self.batches[b]["created_at"] >= created_after]
 
 
+@pytest.fixture(autouse=True)
+def no_retry_wait(monkeypatch) -> list[float]:
+    """Tests never really wait before a retry. Returns the waits that would have happened."""
+    from app import run_runner, runner
+    waits: list[float] = []
+    monkeypatch.setattr(runner, "time", type("FakeTime", (), {"sleep": staticmethod(waits.append)}))
+    monkeypatch.setattr(run_runner, "RETRY_WAIT_SECONDS", (0, 0))  # batch resubmission
+    return waits
+
+
 @pytest.fixture
 def fake_llm(monkeypatch) -> FakeLLM:
     from app import llm

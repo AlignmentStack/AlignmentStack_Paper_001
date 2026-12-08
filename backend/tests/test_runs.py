@@ -111,8 +111,10 @@ def test_crash_after_openai_created_the_batch_is_recovered_by_metadata(db, mini_
     s.close()
 
 
-def test_submit_that_never_reached_openai_is_sent_again(db, mini_csv, fake_batch, fake_judge):
-    attempts = []
+def test_submit_that_never_reached_openai_is_sent_again(db, mini_csv, fake_batch, fake_judge, monkeypatch):
+    attempts, slept = [], []
+    monkeypatch.setattr(run_runner, "_sleep", lambda session, run, seconds: slept.append(seconds))
+    monkeypatch.setattr(run_runner, "RETRY_WAIT_SECONDS", (10, 60))
 
     def fail_first_submit(stage):
         if stage == "before" and not attempts:
@@ -125,6 +127,7 @@ def test_submit_that_never_reached_openai_is_sent_again(db, mini_csv, fake_batch
     s, run = _run(db, run_id)
     assert [b.status for b in run.batches] == [BATCH_NOT_SUBMITTED, BATCH_DONE]
     assert len(fake_batch.batches) == 1
+    assert slept[0] == 10  # waited before sending it again
     s.close()
 
 

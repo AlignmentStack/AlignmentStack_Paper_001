@@ -295,6 +295,24 @@ def test_requests_use_configured_settings(db, mini_csv, fake_llm, fake_judge):
                and r["max_tokens"] == 10500 for r in fake_judge.requests)
 
 
+def test_rate_limited_judge_waits_and_retries(db, mini_csv, fake_llm, fake_judge, no_retry_wait,
+                                             one_judge_at_a_time):
+    from app.judge_llm import JudgeAPIError
+    eid = _create(db, mini_csv)
+
+    def rate_limit_twice(request, n):
+        if n <= 2:
+            raise JudgeAPIError(429, "Rate limit exceeded")
+
+    fake_judge.hook = rate_limit_twice
+    assert runner.run_evaluation(eid, mini_csv) == COMPLETED
+    assert no_retry_wait == [10, 60]  # waited before the 2nd and the 3rd attempt
+    s, e = _load(db, eid)
+    judge_calls = [c for c in e.calls if c.purpose == "judge"]
+    assert sum(not c.succeeded for c in judge_calls) == 2 and all("429" in c.error for c in judge_calls if not c.succeeded)
+    s.close()
+
+
 def test_bad_request_is_not_retried(db, mini_csv, fake_llm, fake_judge):
     import httpx
     import openai

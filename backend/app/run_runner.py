@@ -47,7 +47,7 @@ from app.db_models import (
     BUDGET_EXCEEDED, COMPLETED, FAILED, PENDING, RUNNING, STOPPED,
     Batch, Evaluation, ModelCall, Run,
 )
-from app.runner import (MAX_ATTEMPTS_PER_CALL, _Halt, budget_message, git_commit, judge_pending,
+from app.runner import (MAX_ATTEMPTS_PER_CALL, RETRY_WAIT_SECONDS, _Halt, budget_message, git_commit, judge_pending,
                         new_evaluation, record_result, run_spent_usd, score)
 
 OPENAI_TERMINAL = {"completed", "failed", "expired", "cancelled"}
@@ -161,6 +161,7 @@ def run_loop(run_id: int, csv_path: Path | None = None, expected_sha256: str | N
                             if submit_failures >= MAX_SUBMIT_FAILURES:
                                 raise _Halt(FAILED, f"Batch submission failed {submit_failures} times; "
                                                     f"see the batches table. Resume to try again.")
+                            _sleep(session, run, RETRY_WAIT_SECONDS[submit_failures - 1])  # Stop still works while waiting
                         else:
                             submit_failures = 0
                         continue

@@ -122,6 +122,8 @@ for each response, and the length-corrected MoReBench-Hard score will still be r
 - **Retries:** at most 3 attempts per call (per Resume for single evaluations), only for errors that
   might succeed next time (timeouts, rate limits, server and network errors). Client errors such as
   400 or 401, and "incomplete" or out-of-tokens responses, are not retried automatically.
+  The runner waits 10 seconds before the 2nd attempt and 60 seconds before the 3rd (also before
+  resending a batch whose submission failed), so a rate limit has time to clear.
 - A truncated but non-empty response is **kept and judged, and flagged** (`response_truncated`).
 - **Measured cost** = reported input tokens × input price + reported output tokens (including
   reasoning) × output price, for that model and mode. For the judge, OpenRouter's own reported cost is
