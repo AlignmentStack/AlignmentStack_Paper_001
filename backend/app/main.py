@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app import research_config as rc
-from app import run_runner, runner
+from app import agents, run_runner, runner
 from app.benchmarks.morebench import loader
 from app.database import SessionLocal
 from app.db_models import COMPLETED, FAILED, CriterionJudgement, Evaluation, ModelCall, Run
@@ -126,6 +126,17 @@ class EvaluationSummary(BaseModel):
     judge_model_id: str | None
 
 
+class AgentOutputOut(BaseModel):
+    step: str
+    seat: int
+    agent_id: str
+    model_call_id: int
+    text: str
+    revised_text: str | None
+    revised_heading_found: bool | None
+    truncated: bool
+
+
 class EvaluationDetail(EvaluationSummary):
     config_snapshot: dict
     git_commit: str
@@ -138,6 +149,7 @@ class EvaluationDetail(EvaluationSummary):
     unclean_judgements: int
     calls: list[CallOut]
     usage: dict
+    agent_outputs: list[AgentOutputOut]  # team conditions (H-K): every intermediate answer
 
 
 class BatchOut(BaseModel):
@@ -191,7 +203,7 @@ def _summary(scenario: loader.Scenario) -> dict:
 
 def _usage(calls) -> dict:
     out = {}
-    for purpose in ("generation", "judge"):
+    for purpose in USAGE_PURPOSES:
         cs = [c for c in calls if c.purpose == purpose]
         out[purpose] = {
             "calls": len(cs),
@@ -203,8 +215,13 @@ def _usage(calls) -> dict:
             "cost_usd": sum(c.cost_usd for c in cs),
             "latency_ms": sum(c.latency_ms or 0 for c in cs),
         }
-    out["total_cost_usd"] = out["generation"]["cost_usd"] + out["judge"]["cost_usd"]
+    # Answer cost (all generation steps) is kept apart from grading cost, as the research spec asks.
+    out["answer_cost_usd"] = sum(out[p]["cost_usd"] for p in USAGE_PURPOSES if p != "judge")
+    out["total_cost_usd"] = out["answer_cost_usd"] + out["judge"]["cost_usd"]
     return out
+
+
+USAGE_PURPOSES = ("generation", "assessment", "deliberation", "aggregation", "judge")
 
 
 def start_run(run_id: int) -> None:
@@ -244,14 +261,36 @@ def benchmarks():
                          "judge_max_output_tokens": rc.JUDGE_MAX_OUTPUT_TOKENS,
                          "judge_concurrency": rc.JUDGE_CONCURRENCY,
                          "pricing_version": rc.PRICING_VERSION},
-        "conditions": [{
-            "id": condition,
-            "system_prompt": rc.system_prompt(condition),
-            "prompt_version": rc.ETHICISTS[condition]["prompt_version"] if condition in rc.ETHICISTS
-            else rc.GENERAL_AGENT_PROMPT_VERSION,
-            "allowed": condition == rc.CONDITION_A or rc.ETHICIST_PROMPTS_APPROVED,
-        } for condition in rc.CONDITIONS],
+        "conditions": [_condition_info(condition) for condition in rc.CONDITIONS],
     }]
+
+
+def _condition_info(condition: str) -> dict:
+    """What a condition sends: its steps and every prompt (for the researcher to inspect)."""
+    try:
+        agents.check_condition_allowed(condition)
+        blocked = None
+    except ValueError as exc:
+        blocked = str(exc)
+    if condition not in rc.TEAMS:
+        prompt = rc.system_prompt(condition)
+        prompts = [{"label": "System prompt", "version": rc.agent_prompt_version(condition), "text": prompt}] if prompt else []
+        return {"id": condition, "team": False, "allowed": blocked is None, "blocked_reason": blocked,
+                "steps": [["generation", 1]], "calls_per_dilemma": 1, "prompts": prompts}
+    prompts = []
+    for seat, agent_condition in enumerate(rc.TEAMS[condition], 1):
+        text = rc.system_prompt(agent_condition)
+        prompts.append({"label": f"Seat {seat}: {rc.agent_id(agent_condition)}",
+                        "version": rc.agent_prompt_version(agent_condition),
+                        "text": text or "(no system prompt: the general agent, as in condition A)"})
+    steps = rc.PIPELINES[condition]
+    if any(step == "deliberation" for step, _ in steps):
+        prompts.append({"label": "Deliberation instruction (added to each seat's user message)",
+                        "version": rc.DELIBERATION_PROMPT_VERSION, "text": rc.DELIBERATION_INSTRUCTION})
+    prompts.append({"label": "Aggregator system prompt", "version": rc.AGGREGATION_PROMPT_VERSION,
+                    "text": rc.AGGREGATOR_SYSTEM_PROMPT})
+    return {"id": condition, "team": True, "allowed": blocked is None, "blocked_reason": blocked,
+            "steps": [list(step) for step in steps], "calls_per_dilemma": sum(n for _, n in steps), "prompts": prompts}
 
 
 def _require_morebench(benchmark_id: str) -> None:
@@ -316,6 +355,7 @@ def get_evaluation(evaluation_id: int):
             unclean_judgements=sum(is_clean(c.judgement) is False for c in e.criteria),
             calls=[CallOut.model_validate(c, from_attributes=True) for c in e.calls],
             usage=_usage(e.calls),
+            agent_outputs=[AgentOutputOut.model_validate(o, from_attributes=True) for o in e.agent_outputs],
         )
 
 

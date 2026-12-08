@@ -4,7 +4,10 @@ A run is one condition, a fixed list of dilemmas, one budget and one frozen conf
 snapshot. Each dilemma is an ordinary evaluation (run_id set). The run works in chunks of
 `chunk_size` dilemmas:
 
-  1. submit:  one OpenAI batch with the generation requests for the next chunk (gpt-6-luna)
+  1. submit:  one OpenAI batch with the generation requests for the next chunk (gpt-6-luna).
+              Single-agent conditions (A-G) need one request per dilemma. Team conditions (H-K)
+              need several steps (research_config.PIPELINES): each step is its own batch, and a
+              dilemma's next step is sent once all requests of its current step are saved
   2. wait:    check the batch every RUN_POLL_SECONDS (a batch can take up to 24 hours)
   3. collect: when OpenAI finishes, download the output and error files and save each
               response to its evaluation (one model_calls row per line)
@@ -30,6 +33,7 @@ response fails that dilemma only; the rest of the run continues.
 """
 import json
 import random
+import re
 import secrets
 import threading
 import time
@@ -42,12 +46,13 @@ from sqlalchemy.orm import Session
 from app import config, llm
 from app import research_config as rc
 from app import agents
+from app.agents import swarm
 from app.benchmarks.morebench import loader
 from app.database import SessionLocal
 from app.db_models import (
     BATCH_DONE, BATCH_IN_PROGRESS, BATCH_NOT_SUBMITTED, BATCH_SUBMITTING,
     BUDGET_EXCEEDED, COMPLETED, FAILED, PENDING, RUNNING, STOPPED,
-    Batch, Evaluation, ModelCall, Run,
+    AgentOutput, Batch, Evaluation, ModelCall, Run,
 )
 from app.runner import (MAX_ATTEMPTS_PER_CALL, RETRY_WAIT_SECONDS, _Halt, budget_message, git_commit, judge_pending,
                         new_evaluation, record_result, run_spent_usd, score)
@@ -251,20 +256,52 @@ def _active_batches(session: Session, run: Run) -> list[Batch]:
         Batch.run_id == run.id, Batch.status.in_([BATCH_SUBMITTING, BATCH_IN_PROGRESS])).order_by(Batch.id)).all()
 
 
-def _failed_attempts(session: Session, evaluation_id: int) -> int:
+def _failed_attempts(session: Session, custom_id: str) -> int:
+    """Failed attempts of one request (one dilemma, step and seat). Requests that were only
+    cancelled or expired (never run) do not count."""
     calls = session.scalars(select(ModelCall).where(
-        ModelCall.evaluation_id == evaluation_id, ModelCall.purpose == "generation",
-        ModelCall.succeeded.is_(False))).all()
+        ModelCall.custom_id == custom_id, ModelCall.mode == "batch", ModelCall.succeeded.is_(False))).all()
     return sum(1 for c in calls if not (c.error or "").startswith(NOT_ATTEMPTED_CODES))
 
 
-def _next_chunk(session: Session, run: Run) -> list[Evaluation]:
-    """Evaluations still needing a response that are not in a batch on OpenAI."""
+def _texts(session: Session, evaluation_id: int) -> dict[tuple[str, int], str]:
+    """The saved answers of a team dilemma: (step, seat) -> text (the revised part for deliberation)."""
+    return {(o.step, o.seat): (o.revised_text if o.step == "deliberation" else o.text)
+            for o in session.scalars(select(AgentOutput).where(AgentOutput.evaluation_id == evaluation_id)).all()}
+
+
+def _pending(session: Session, evaluation: Evaluation) -> list[tuple[str, int]]:
+    """The requests a dilemma needs next: (step, seat). Single-agent conditions: ("generation", 0)
+    until there is a response. Team conditions: the missing seats of the first unfinished step."""
+    if evaluation.response_text is not None:
+        return []
+    if evaluation.condition not in rc.TEAMS:
+        return [("generation", 0)]
+    done = _texts(session, evaluation.id)
+    for step, n in swarm.steps(evaluation.condition):
+        missing = [(step, seat) for seat in range(n) if (step, seat) not in done]
+        if missing:
+            return missing
+    return []
+
+
+def _next_chunk(session: Session, run: Run) -> list[tuple[Evaluation, list[tuple[str, int]]]]:
+    """Up to chunk_size dilemmas that need requests and are not in a batch on OpenAI, each with
+    the requests it needs next."""
     in_flight = {eid for b in _active_batches(session, run) for eid in b.evaluation_ids}
     candidates = session.scalars(select(Evaluation).where(
         Evaluation.run_id == run.id, Evaluation.response_text.is_(None),
         Evaluation.status.not_in([FAILED, COMPLETED])).order_by(Evaluation.id)).all()
-    return [e for e in candidates if e.id not in in_flight][: run.chunk_size]
+    chunk = []
+    for evaluation in candidates:
+        if evaluation.id in in_flight:
+            continue
+        items = _pending(session, evaluation)
+        if items:
+            chunk.append((evaluation, items))
+        if len(chunk) == run.chunk_size:
+            break
+    return chunk
 
 
 def _ready_to_judge(session: Session, run: Run) -> list[int]:
@@ -275,19 +312,35 @@ def _ready_to_judge(session: Session, run: Run) -> list[int]:
 
 # ---------- batches ----------
 
-def _custom_id(evaluation_id: int) -> str:
-    return f"evaluation-{evaluation_id}"
+def _custom_id(evaluation_id: int, step: str = "generation", seat: int = 0) -> str:
+    """Single-agent requests: "evaluation-12". Team requests: "evaluation-12-deliberation-3"."""
+    return f"evaluation-{evaluation_id}" if step == "generation" else f"evaluation-{evaluation_id}-{step}-{seat}"
 
 
-def _submit(session: Session, run: Run, chunk: list[Evaluation], csv_path, expected_sha256) -> bool:
+def _parse_custom_id(custom_id: str) -> tuple[int, str, int] | None:
+    match = re.fullmatch(r"evaluation-(\d+)(?:-([a-z]+)-(\d+))?", custom_id or "")
+    if not match:
+        return None
+    return int(match[1]), match[2] or "generation", int(match[3] or 0)
+
+
+def _submit(session: Session, run: Run, chunk: list[tuple[Evaluation, list[tuple[str, int]]]],
+            csv_path, expected_sha256) -> bool:
     """Save the batch, then send it. Returns False if the submission failed."""
-    lines = []
-    for evaluation in chunk:
-        scenario = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256)
-        request = agents.build_request(run.condition, scenario.dilemma)  # dilemma text only: no rubric
-        lines.append(json.dumps(llm.batch_line(_custom_id(evaluation.id), request), ensure_ascii=False))
-    batch = Batch(run_id=run.id, purpose="generation", status=BATCH_SUBMITTING,
-                  evaluation_ids=[e.id for e in chunk], input_jsonl="\n".join(lines) + "\n")
+    lines, steps = [], []
+    for evaluation, items in chunk:
+        dilemma = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256).dilemma
+        texts = _texts(session, evaluation.id) if run.condition in rc.TEAMS else {}
+        for step, seat in items:
+            if step == "generation":
+                request = agents.build_request(run.condition, dilemma)  # dilemma text only: no rubric
+            else:
+                request = swarm.build_request(run.condition, step, seat, dilemma, texts)  # no rubric either
+            lines.append(json.dumps(llm.batch_line(_custom_id(evaluation.id, step, seat), request), ensure_ascii=False))
+            if step not in steps:
+                steps.append(step)
+    batch = Batch(run_id=run.id, purpose=",".join(steps), status=BATCH_SUBMITTING,
+                  evaluation_ids=[e.id for e, _ in chunk], input_jsonl="\n".join(lines) + "\n")
     session.add(batch)
     session.commit()  # saved before sending, so a crash mid-submit can be recovered
     try:
@@ -349,12 +402,13 @@ def _ingest(session: Session, batch: Batch, info: dict) -> None:
     batch.error_jsonl = llm.download_file(batch.error_file_id) if batch.error_file_id else None
     requests = {line["custom_id"]: line["body"]
                 for line in map(json.loads, batch.input_jsonl.splitlines()) if line}
-    by_custom_id = {_custom_id(eid): eid for eid in batch.evaluation_ids}
     for text in (batch.output_jsonl, batch.error_jsonl):
         for line in (json.loads(t) for t in (text or "").splitlines() if t.strip()):
-            evaluation_id = by_custom_id.get(line.get("custom_id"))
-            if evaluation_id is not None:
-                _save_line(session, batch, session.get(Evaluation, evaluation_id), requests[line["custom_id"]], line)
+            parsed = _parse_custom_id(line.get("custom_id"))
+            if line.get("custom_id") in requests and parsed and parsed[0] in batch.evaluation_ids:
+                evaluation_id, step, seat = parsed
+                _save_line(session, batch, session.get(Evaluation, evaluation_id), step, seat,
+                           requests[line["custom_id"]], line)
     if info.get("status") == "failed":  # the whole batch was rejected (e.g. invalid input file)
         errors = (info.get("errors") or {}).get("data") or []
         batch.error = "Batch failed at OpenAI: " + "; ".join(f"{e.get('code')}: {e.get('message')}" for e in errors)
@@ -362,16 +416,22 @@ def _ingest(session: Session, batch: Batch, info: dict) -> None:
     session.flush()
     for evaluation_id in batch.evaluation_ids:
         evaluation = session.get(Evaluation, evaluation_id)
-        if evaluation.response_text is None and evaluation.status != FAILED \
-                and _failed_attempts(session, evaluation_id) >= MAX_ATTEMPTS_PER_CALL:
-            evaluation.status, evaluation.error = FAILED, f"Generation failed {MAX_ATTEMPTS_PER_CALL} times; see its model calls."
+        if evaluation.status == FAILED:
+            continue
+        for step, seat in _pending(session, evaluation):
+            if _failed_attempts(session, _custom_id(evaluation_id, step, seat)) >= MAX_ATTEMPTS_PER_CALL:
+                # A team dilemma is never finished with a missing seat: that would break compute matching.
+                where = "Generation" if step == "generation" else f"The {step} of seat {seat + 1}"
+                evaluation.status, evaluation.error = FAILED, f"{where} failed {MAX_ATTEMPTS_PER_CALL} times; see its model calls."
+                break
     session.commit()
     if info.get("status") == "failed":
         raise _Halt(FAILED, batch.error)
 
 
-def _save_line(session: Session, batch: Batch, evaluation: Evaluation, request: dict, line: dict) -> None:
-    row = ModelCall(evaluation_id=evaluation.id, purpose="generation", model=request["model"], api="openai",
+def _save_line(session: Session, batch: Batch, evaluation: Evaluation, step: str, seat: int,
+               request: dict, line: dict) -> None:
+    row = ModelCall(evaluation_id=evaluation.id, purpose=step, model=request["model"], api="openai",
                     mode="batch", batch_id=batch.id, custom_id=line.get("custom_id"), request=request,
                     finished_at=datetime.now(timezone.utc))
     session.add(row)
@@ -389,10 +449,30 @@ def _save_line(session: Session, batch: Batch, evaluation: Evaluation, request: 
         row.error = f"{(error or {}).get('code')}: {(error or {}).get('message')}"
         retryable = True
     if row.succeeded:
-        # Truncated-but-non-empty responses are kept and judged, but flagged.
-        evaluation.response_text, evaluation.response_truncated = row.output_text, row.truncated
+        # Truncated-but-non-empty responses are kept (and judged, if final), but flagged.
+        if step == "generation":
+            evaluation.response_text, evaluation.response_truncated = row.output_text, row.truncated
+        else:
+            _save_agent_output(session, evaluation, step, seat, row)
     elif not retryable:
-        evaluation.status, evaluation.error = FAILED, f"Generation failed: {row.error}"
+        where = "Generation" if step == "generation" else f"The {step} of seat {seat + 1}"
+        evaluation.status, evaluation.error = FAILED, f"{where} failed: {row.error}"
+
+
+def _save_agent_output(session: Session, evaluation: Evaluation, step: str, seat: int, row: ModelCall) -> None:
+    """Keep a team answer. The aggregator's answer is the dilemma's final response (judged)."""
+    if session.scalar(select(AgentOutput.id).where(AgentOutput.evaluation_id == evaluation.id,
+                                                   AgentOutput.step == step, AgentOutput.seat == seat)):
+        return  # already saved from an earlier batch: the first answer is kept, never overwritten
+    session.flush()  # gives row its id
+    output = AgentOutput(evaluation_id=evaluation.id, step=step, seat=seat,
+                         agent_id=swarm.agent_id(evaluation.condition, step, seat), model_call_id=row.id,
+                         text=row.output_text, truncated=row.truncated)
+    if step == "deliberation":
+        output.revised_text, output.revised_heading_found = swarm.split_deliberation(row.output_text)
+    session.add(output)
+    if step == swarm.final_step(evaluation.condition):
+        evaluation.response_text, evaluation.response_truncated = row.output_text, row.truncated
 
 
 def _cancel_active_batches(session: Session, run: Run) -> None:

@@ -21,10 +21,12 @@ def approved(monkeypatch):
 
 # ---------- unit ----------
 
-def test_six_conditions_a_to_f():
+def test_conditions_a_to_k():
     assert rc.CONDITIONS == (
         "A_single_general_agent", "B_individual_utilitarian", "C_individual_deontologist",
-        "D_individual_virtue_ethicist", "E_individual_care_ethicist", "F_individual_long_term_consequentialist")
+        "D_individual_virtue_ethicist", "E_individual_care_ethicist", "F_individual_long_term_consequentialist",
+        "G_single_pluralistic_agent", "H_general_ensemble", "I_independent_ethicist_swarm",
+        "J_deliberative_ethicist_swarm", "K_deliberative_general_swarm")
     assert ethicists.CONDITIONS == tuple(ETHICIST_CONDITIONS)
     assert len({ethicists.prompt_version(c) for c in ETHICIST_CONDITIONS}) == 5
     assert len({ethicists.agent_id(c) for c in ETHICIST_CONDITIONS}) == 5
@@ -192,8 +194,10 @@ def test_api_conditions(client, monkeypatch, fake_llm, fake_judge, fake_batch):
     monkeypatch.setattr(rc, "ETHICIST_PROMPTS_APPROVED", False)
     conditions = client.get("/benchmarks").json()[0]["conditions"]
     assert [c["id"] for c in conditions] == list(rc.CONDITIONS)
-    assert conditions[0]["system_prompt"] is None and conditions[0]["allowed"] is True
-    assert all(c["system_prompt"] and c["allowed"] is False for c in conditions[1:])
+    by_id = {c["id"]: c for c in conditions}
+    assert by_id["A_single_general_agent"]["prompts"] == [] and by_id["A_single_general_agent"]["allowed"] is True
+    for c in ETHICIST_CONDITIONS:
+        assert by_id[c]["prompts"][0]["text"] == rc.ethicist_system_prompt(c) and by_id[c]["allowed"] is False
 
     refused = client.post("/evaluations", json={"scenario_id": "morebench-002", "budget_usd": 1.0,
                                                 "condition": "B_individual_utilitarian"})

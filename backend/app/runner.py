@@ -101,6 +101,8 @@ def create_evaluation(
     csv_path: Path | None = None, expected_sha256: str | None = None, condition: str = rc.CONDITION_A,
 ) -> Evaluation:
     agents.check_condition_allowed(condition)
+    if condition in rc.TEAMS:
+        raise ValueError("Team conditions (H-K) run only as runs, through the Batch API: start a run instead.")
     evaluation = new_evaluation(session, scenario_id, budget_usd, rc.config_snapshot(condition), git_commit(),
                                 csv_path, expected_sha256)
     session.commit()

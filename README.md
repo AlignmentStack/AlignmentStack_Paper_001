@@ -2,14 +2,17 @@
 
 **Evaluating Pluralistic Multi-Agent Moral Reasoning in Large Language Models**
 
-Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge) and 3 (five individual
-ethicist agents) are implemented.** The ethicist prompts are drafts awaiting the researcher's approval;
-until then conditions B-F refuse to run. The swarms are not built yet. MORU is not used.
+Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
+ethicist agents) and 4 (pluralistic agent and agent teams) are implemented.** The Phase 4 prompts are
+drafts awaiting the researcher's approval; until then conditions G-K refuse to run. MORU is not used.
 
-An agent answers MoReBench dilemmas, and the answers are scored with the official MoReBench judge prompt
-and scoring code. Conditions: **A** single general agent; **B-F** individual utilitarian, deontologist,
-virtue ethicist, care ethicist and long-term consequentialist (same user message as A plus their own
-system prompt; see `docs/EXPERIMENTAL_CONDITIONS.md`).
+An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
+official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIMENTAL_CONDITIONS.md`):
+- **A** single general agent; **B-F** individual utilitarian, deontologist, virtue ethicist, care
+  ethicist and long-term consequentialist; **G** single agent weighing all five standpoints.
+- **H** 5 general agents + aggregator; **I** the 5 ethicists + the same aggregator (the primary
+  comparison is I vs H); **J** the 5 ethicists deliberate once, then aggregate; **K** the same with
+  5 general agents (the control for J).
 - **Agent:** `gpt-6-luna` (OpenAI), reasoning effort `medium`, max 15,000 output tokens. It does not
   support a temperature setting, so its outputs are not deterministic.
 - **Judge:** `openai/gpt-oss-120b` through OpenRouter (the judge MoReBench validated, official settings), temperature 1,
@@ -75,11 +78,12 @@ cd frontend && npm run build                         # type-check + build
 | `backend/app/agents/__init__.py` | Builds the generation request for any condition (A-F); refuses unapproved ethicists |
 | `backend/app/agents/general.py` | Condition A agent (prompt + config only) |
 | `backend/app/agents/ethicists.py` | Conditions B-F: the five ethicist agents (prompts live in `research_config.py`) |
+| `backend/app/agents/swarm.py` | Conditions H-K: the requests for each step (assessment, deliberation, aggregation) |
 | `backend/app/llm.py` | Agent model: OpenAI Responses API calls and Batch API, response parsing, cost |
 | `backend/app/judge_llm.py` | Judge model: gpt-oss-120b via OpenRouter |
 | `backend/app/runner.py` | Runs one evaluation: stop/budget checks, parallel judging, scoring, resume, re-judge |
 | `backend/app/run_runner.py` | Runs many dilemmas: batches, restart recovery, stop, budget, resume |
-| `backend/app/db_models.py`, `backend/migrations/` | PostgreSQL tables (`runs`, `batches`, `evaluations`, `criterion_judgements`, `model_calls`) |
+| `backend/app/db_models.py`, `backend/migrations/` | PostgreSQL tables (`runs`, `batches`, `evaluations`, `criterion_judgements`, `model_calls`, `agent_outputs`) |
 | `backend/app/main.py` | FastAPI endpoints |
 | `frontend/src/` | One-page React + TypeScript research lab |
 | `docs/MOREBENCH_INTEGRATION.md` | Methodology, differences from the official setup, limitations |

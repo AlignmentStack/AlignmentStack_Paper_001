@@ -1,4 +1,11 @@
-# Experimental conditions (Phase 3)
+# Experimental conditions (Phases 3 and 4)
+
+**Question:** do agents that each take a different ethical standpoint, working together, reason about
+moral dilemmas better than general-purpose agents given the same compute? Every condition answers the
+same dilemmas with gpt-6-luna (same settings, ~500-word final answers), and every final answer is
+judged the same way.
+
+## Single agents (1 call per dilemma)
 
 | Condition | Agent | System prompt | Prompt version |
 |---|---|---|---|
@@ -8,6 +15,39 @@
 | `D_individual_virtue_ethicist` | virtue_ethicist | ethicist template | `virtue-ethicist-v1` |
 | `E_individual_care_ethicist` | care_ethicist | ethicist template | `care-ethicist-v1` |
 | `F_individual_long_term_consequentialist` | long_term_consequentialist | ethicist template | `long-term-consequentialist-v1` |
+| `G_single_pluralistic_agent` | pluralistic | lists the five standpoints (same wording as B-F) and asks it to weigh them | `pluralistic-v1` |
+
+## Teams (Phase 4): five seats, then an aggregator
+
+| Condition | Five seats | Steps | Calls per dilemma |
+|---|---|---|---|
+| `H_general_ensemble` | 5 × general agent (A) | assessment → aggregation | 6 |
+| `I_independent_ethicist_swarm` | the 5 ethicists (B-F) | assessment → aggregation | 6 |
+| `J_deliberative_ethicist_swarm` | the 5 ethicists (B-F) | assessment → deliberation → aggregation | 11 |
+| `K_deliberative_general_swarm` | 5 × general agent (A) | assessment → deliberation → aggregation | 11 |
+
+- **Assessment:** each seat gets exactly the request of the single-agent condition filling it.
+- **Deliberation** (one call per seat): the seat keeps its system prompt and gets the general prompt
+  + dilemma, its own assessment, the other four (labelled "Assessment 1-4") and the deliberation
+  instruction (`deliberation-v1`). It replies with a CROSS-EXAMINATION (at most 250 words) and a
+  REVISED ASSESSMENT; only the revised part goes to the aggregator. If the heading is missing, the
+  whole reply is passed on and flagged.
+- **Aggregation:** one call with the aggregator system prompt (`aggregation-v1`); user message = the
+  general prompt + dilemma + the five assessments labelled "Assessment 1-5" (revised ones for J, K).
+  Its answer is the final response, which is judged.
+- **Matched pairs:** H/I and K/J use identical steps, prompts and number of calls; only who fills the
+  seats differs. Assessments are labelled by number only, so neither the aggregator nor a
+  deliberating seat is told which agent wrote what (the ethicists' answers may still reveal their
+  standpoint through their content).
+- **Fresh answers:** every answer is generated inside its own run; nothing is reused between conditions.
+- **Batches:** every step is one OpenAI batch per chunk. A dilemma's next step is sent once its whole
+  current step is saved. Restart, Stop, Resume, budget and retries work per step.
+- **Failures:** a seat whose request fails 3 times (or with a non-retryable error) fails the dilemma.
+  A dilemma is never aggregated from fewer than five answers.
+- **Provenance:** every intermediate answer is stored in `agent_outputs` (never overwritten), every
+  request and response in `model_calls`; costs are reported per step, and answer cost apart from
+  judging cost.
+- Team conditions run only as runs (Batch API), not as single evaluations.
 
 The full prompt texts are in `backend/app/research_config.py` (`ETHICIST_SYSTEM_PROMPT_TEMPLATE`
 and `ETHICISTS`). Each evaluation also stores the exact system prompt it used.
@@ -42,9 +82,12 @@ and `ETHICISTS`). Each evaluation also stores the exact system prompt it used.
   These sources were confirmed to exist with these authors on 2026-12-08. The prompts summarise
   textbook positions; they do not quote the sources.
 
-## Approval gate
+## Approval gates
 
-The prompts are **drafts** until the researcher has reviewed their philosophical accuracy.
+`SWARM_PROMPTS_APPROVED = False` (Phase 4) blocks G-K until the researcher has reviewed the
+pluralistic, deliberation and aggregation prompts. I and J also need the ethicist prompts approved.
+
+The ethicist prompts were **drafts** until the researcher reviewed their philosophical accuracy.
 `ETHICIST_PROMPTS_APPROVED = False` in `research_config.py` makes the backend refuse to create
 evaluations or runs for B-F (the frontend shows them as "prompt not yet approved"). After review, edit
 the prompts if needed and set it to `True`. The flag is not part of the saved settings, because it

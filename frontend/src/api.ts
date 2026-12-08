@@ -22,11 +22,27 @@ export interface Benchmark {
 }
 
 // A = single general agent (no system prompt); B-F = individual ethicists.
+// A = single general agent; B-F = individual ethicists; G = single pluralistic agent;
+// H-K = teams of five agents + aggregator (J, K also deliberate). Every prompt is listed.
 export interface Condition {
   id: string;
-  system_prompt: string | null;
-  prompt_version: string;
-  allowed: boolean; // false for B-F until the researcher approves the ethicist prompts
+  team: boolean; // H-K: run only as runs (Batch API)
+  allowed: boolean; // false until the researcher approves the prompts it uses
+  blocked_reason: string | null;
+  steps: [string, number][]; // e.g. [["assessment", 5], ["aggregation", 1]]
+  calls_per_dilemma: number;
+  prompts: { label: string; version: string; text: string }[];
+}
+
+export interface AgentOutput {
+  step: string; // assessment | deliberation | aggregation
+  seat: number;
+  agent_id: string;
+  model_call_id: number;
+  text: string;
+  revised_text: string | null; // deliberation: the part passed to the aggregator
+  revised_heading_found: boolean | null;
+  truncated: boolean;
 }
 
 export interface ScenarioSummary {
@@ -115,8 +131,12 @@ export interface EvaluationDetail extends EvaluationSummary {
   criteria: Criterion[];
   unclean_judgements: number;
   calls: Call[];
-  usage: { generation: UsageBlock; judge: UsageBlock; total_cost_usd: number };
+  usage: Record<UsagePurpose, UsageBlock> & { answer_cost_usd: number; total_cost_usd: number };
+  agent_outputs: AgentOutput[];
 }
+
+export const USAGE_PURPOSES = ["generation", "assessment", "deliberation", "aggregation", "judge"] as const;
+export type UsagePurpose = (typeof USAGE_PURPOSES)[number];
 
 export interface BatchInfo {
   id: number;

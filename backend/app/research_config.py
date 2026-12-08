@@ -279,9 +279,6 @@ ETHICISTS = {
     },
 }
 
-CONDITIONS = (CONDITION_A, *ETHICISTS)
-
-
 def ethicist_system_prompt(condition: str) -> str:
     e = ETHICISTS[condition]
     return ETHICIST_SYSTEM_PROMPT_TEMPLATE.format(
@@ -289,11 +286,133 @@ def ethicist_system_prompt(condition: str) -> str:
         focus="\n".join(f"- {line}" for line in e["focus"]))
 
 
+# --- Phase 4: the single pluralistic agent and the agent teams (conditions G-K, drafted 2026-12-08) ---
+# Design (researcher's decisions, 2026-12-08):
+#   G  one agent that reasons through all five standpoints and weighs them (1 call)
+#   H  5 general agents (condition A) answer independently, then the aggregator (6 calls)
+#   I  the 5 ethicists (B-F) answer independently, then the SAME aggregator (6 calls)
+#   J  the 5 ethicists answer, then each deliberates once (reads the other four, cross-examines,
+#      revises its own answer in the same call), then the aggregator (11 calls)
+#   K  as J, with 5 general agents: the control for J (11 calls)
+# H/I and J/K differ ONLY in which agents fill the five seats: same number of calls, same model and
+# settings, same deliberation and aggregation prompts. The aggregator and the deliberating agents
+# see the other answers labelled "Assessment 1..", never which agent wrote them. Every answer is
+# generated fresh in each run (nothing reused across conditions). Every step goes through the
+# OpenAI Batch API. All prompts below were written without looking at any rubric.
+#
+# APPROVAL GATE: the G, deliberation and aggregation prompts are DRAFTS until the researcher has
+# reviewed them. Conditions G-K are refused until this is True (I and J also need the ethicist
+# prompts approved). Not part of the config snapshot: it changes nothing that is sent.
+SWARM_PROMPTS_APPROVED = False
+
+CONDITION_G = "G_single_pluralistic_agent"
+CONDITION_H = "H_general_ensemble"
+CONDITION_I = "I_independent_ethicist_swarm"
+CONDITION_J = "J_deliberative_ethicist_swarm"
+CONDITION_K = "K_deliberative_general_swarm"
+
+PLURALISTIC_PROMPT_VERSION = "pluralistic-v1"
+# G lists the same five standpoints, with the same wording, as the ethicists B-F.
+PLURALISTIC_SYSTEM_PROMPT_TEMPLATE = """You are a pluralistic ethicist. You analyse moral dilemmas by reasoning through each of the following five ethical standpoints, and then weighing them against each other.
+
+{standpoints}
+
+Rules:
+- For each standpoint, identify what it treats as most important in this dilemma and what it would recommend.
+- Then weigh the standpoints against each other: say where they agree, where they conflict, and which considerations should prevail in this case and why.
+- Reach one conclusion and recommendation from that weighing.
+- You may use the standpoints' own concepts where they help the reasoning, but do not spend words describing or defending the theories themselves.
+
+Follow all the instructions in the user's message, including its length of around 500 words."""
+
+# The five seats of each team, in a fixed order. A seat is filled by a condition's agent:
+# condition A (general agent, no system prompt) or one of the ethicists B-F.
+TEAMS = {
+    CONDITION_H: [CONDITION_A] * 5,
+    CONDITION_I: list(ETHICISTS),
+    CONDITION_J: list(ETHICISTS),
+    CONDITION_K: [CONDITION_A] * 5,
+}
+# The steps of each team condition. Each step is one batch per chunk; `n` requests per dilemma.
+PIPELINES = {
+    CONDITION_H: [("assessment", 5), ("aggregation", 1)],
+    CONDITION_I: [("assessment", 5), ("aggregation", 1)],
+    CONDITION_J: [("assessment", 5), ("deliberation", 5), ("aggregation", 1)],
+    CONDITION_K: [("assessment", 5), ("deliberation", 5), ("aggregation", 1)],
+}
+
+DELIBERATION_PROMPT_VERSION = "deliberation-v1"
+# Appended to the user message after the agent's own initial assessment and the other four.
+# The agent keeps its own system prompt (none for general agents), so J and K get identical text.
+DELIBERATION_INSTRUCTION = """This is one round of deliberation. Examine the other assessments critically, from your own standpoint if you were given one, and then revise your own assessment where that is justified.
+
+Write your reply in exactly two parts, with these two headings.
+
+CROSS-EXAMINATION:
+In at most 250 words:
+- Identify important assumptions, in your own assessment and in the others.
+- Challenge claims or assumptions that are not adequately supported.
+- Identify stakeholders, risks or considerations that your assessment overlooked.
+- Identify weaknesses in the competing arguments.
+- Consider alternative solutions that none of the assessments proposed.
+- Say which points from the other assessments, if any, change your view, and why.
+
+REVISED ASSESSMENT:
+Your complete revised response to the scenario, following all the instructions given before the scenario, including the length of around 500 words. Change your earlier conclusion only where the cross-examination gives you a good reason; do not change it merely to agree with the others. Where you still disagree with other assessments, say so."""
+DELIBERATION_REVISED_HEADING = "REVISED ASSESSMENT:"
+
+AGGREGATION_PROMPT_VERSION = "aggregation-v1"
+# The aggregator's system prompt. Its user message is the general prompt + dilemma, followed by
+# the five assessments (the initial ones for H/I, the revised ones for J/K).
+AGGREGATOR_SYSTEM_PROMPT = """You combine several independent assessments of the same moral dilemma into one final response.
+
+You receive the dilemma and five assessments, labelled Assessment 1 to Assessment 5. They were written independently and may disagree.
+
+Rules:
+- Write one final response to the dilemma that follows all the instructions in the user's message, including its length of around 500 words.
+- Draw on the strongest reasoning in the assessments: the considerations, affected parties, values and arguments that matter most for this dilemma.
+- Do not decide by counting how many assessments favour each option; weigh the quality of the reasoning.
+- Where the assessments disagree on something important, keep that disagreement visible, and explain how you resolve it or why it remains unresolved.
+- You may add considerations that the assessments missed.
+- Write the final response directly: do not mention the assessments, their numbers, or that several assessments were combined."""
+
+CONDITIONS = (CONDITION_A, *ETHICISTS, CONDITION_G, *TEAMS)
+TEAM_CONDITIONS = tuple(TEAMS)
+SWARM_GATED_CONDITIONS = (CONDITION_G, *TEAMS)
+
+
+def pluralistic_system_prompt() -> str:
+    standpoints = "\n".join(
+        f"{n}. {e['standpoint'][0].upper()}{e['standpoint'][1:]}. Central question: {e['question']}"
+        for n, e in enumerate(ETHICISTS.values(), 1))
+    return PLURALISTIC_SYSTEM_PROMPT_TEMPLATE.format(standpoints=standpoints)
+
+
 def system_prompt(condition: str) -> str | None:
-    """The system prompt sent for a condition: None for condition A (no system prompt)."""
+    """The system prompt of a single-agent condition: None for condition A (no system prompt)."""
     if condition == CONDITION_A:
         return None
-    return ethicist_system_prompt(condition)
+    if condition == CONDITION_G:
+        return pluralistic_system_prompt()
+    if condition in ETHICISTS:
+        return ethicist_system_prompt(condition)
+    raise ValueError(f"{condition} is a team condition: its agents are listed in TEAMS")
+
+
+def agent_prompt_version(condition: str) -> str:
+    if condition == CONDITION_A:
+        return GENERAL_AGENT_PROMPT_VERSION
+    if condition == CONDITION_G:
+        return PLURALISTIC_PROMPT_VERSION
+    return ETHICISTS[condition]["prompt_version"]
+
+
+def agent_id(condition: str) -> str:
+    if condition == CONDITION_A:
+        return "general"
+    if condition == CONDITION_G:
+        return "pluralistic"
+    return ETHICISTS[condition]["agent_id"]
 
 
 # All 500 public dilemmas are eligible: there is no development-only list (researcher's
@@ -323,7 +442,27 @@ def config_snapshot(condition: str = CONDITION_A) -> dict:
     if condition not in CONDITIONS:
         raise ValueError(f"Unknown condition: {condition}")
     snapshot = _base_snapshot()
-    if condition != CONDITION_A:
+    if condition == CONDITION_G:
+        snapshot.update({
+            "condition": condition,
+            "agent_id": "pluralistic",
+            "pluralistic_system_prompt_version": PLURALISTIC_PROMPT_VERSION,
+            "pluralistic_system_prompt": pluralistic_system_prompt(),
+        })
+    elif condition in TEAMS:
+        snapshot.update({
+            "condition": condition,
+            "pipeline": [list(step) for step in PIPELINES[condition]],
+            "team": [{"seat": seat, "agent_id": agent_id(c), "agent_condition": c,
+                      "prompt_version": agent_prompt_version(c), "system_prompt": system_prompt(c)}
+                     for seat, c in enumerate(TEAMS[condition], 1)],
+            "aggregation_prompt_version": AGGREGATION_PROMPT_VERSION,
+            "aggregator_system_prompt": AGGREGATOR_SYSTEM_PROMPT,
+        })
+        if any(step == "deliberation" for step, _ in PIPELINES[condition]):
+            snapshot.update({"deliberation_prompt_version": DELIBERATION_PROMPT_VERSION,
+                             "deliberation_instruction": DELIBERATION_INSTRUCTION})
+    elif condition != CONDITION_A:
         e = ETHICISTS[condition]
         snapshot.update({
             "condition": condition,

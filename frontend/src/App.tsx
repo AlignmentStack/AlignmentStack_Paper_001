@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  api, Benchmark, EvaluationDetail, EvaluationSummary, RunDetail, RunSummary, ScenarioDetail, ScenarioSummary,
+  AgentOutput, api, Benchmark, EvaluationDetail, EvaluationSummary, RunDetail, RunSummary, ScenarioDetail,
+  ScenarioSummary, USAGE_PURPOSES,
 } from "./api";
 
 const usd = (x: number) => `$${x.toFixed(6)}`;
@@ -97,7 +98,7 @@ export default function App() {
             {bench.code_commit.slice(0, 8)}
           </p>
         )}
-        <ConditionPicker bench={bench} value={condition} onChange={setCondition} />
+        <ConditionPicker bench={bench} value={condition} onChange={setCondition} singleOnly />
         {scenario && (
           <>
             <pre className="box">{scenario.dilemma}</pre>
@@ -157,40 +158,76 @@ const isAllowed = (bench: Benchmark | undefined, condition: string) =>
   bench?.conditions.find((c) => c.id === condition)?.allowed ?? false;
 
 // Choose the experimental condition: A (general agent) or one of the five ethicists (B-F).
-function ConditionPicker({ bench, value, onChange }: {
+function ConditionPicker({ bench, value, onChange, singleOnly = false }: {
   bench: Benchmark | undefined;
   value: string;
   onChange: (condition: string) => void;
+  singleOnly?: boolean; // single evaluations cannot run team conditions (H-K)
 }) {
-  const selected = bench?.conditions.find((c) => c.id === value);
+  const conditions = (bench?.conditions ?? []).filter((c) => !(singleOnly && c.team));
+  const selected = conditions.find((c) => c.id === value);
   return (
     <div>
       <label>
         Condition{" "}
         <select value={value} onChange={(e) => onChange(e.target.value)}>
-          {bench?.conditions.map((c) => (
+          {conditions.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.id}{c.allowed ? "" : " (prompt not yet approved)"}
+              {c.id} · {c.calls_per_dilemma} call{c.calls_per_dilemma > 1 ? "s" : ""}/dilemma
+              {c.allowed ? "" : " (prompts not yet approved)"}
             </option>
           ))}
         </select>
       </label>
-      {selected && !selected.allowed && (
-        <div className="error">
-          The ethicist prompts have not been approved by the researcher yet (ETHICIST_PROMPTS_APPROVED in
-          research_config.py), so this condition cannot run.
-        </div>
-      )}
+      {selected && !selected.allowed && <div className="error">{selected.blocked_reason}</div>}
       {selected && (
         <details>
           <summary>
-            {selected.system_prompt ? `System prompt (${selected.prompt_version})` : `No system prompt (${selected.prompt_version})`}
-            {" "}· the user message is the same general prompt + dilemma for every condition
+            Steps: {selected.steps.map(([step, n]) => `${step} ×${n}`).join(" → ")} · prompts (
+            {selected.prompts.length === 0 ? "no system prompt" : selected.prompts.length}) · every agent gets the same
+            general prompt + dilemma as its user message
           </summary>
-          {selected.system_prompt && <pre className="box">{selected.system_prompt}</pre>}
+          {selected.prompts.map((p) => (
+            <div key={p.label}>
+              <b>{p.label}</b> <span className="muted">({p.version})</span>
+              <pre className="box">{p.text}</pre>
+            </div>
+          ))}
         </details>
       )}
     </div>
+  );
+}
+
+// Team conditions (H-K): every intermediate answer, step by step.
+function AgentOutputs({ outputs }: { outputs: AgentOutput[] }) {
+  if (outputs.length === 0) return null;
+  const steps = ["assessment", "deliberation", "aggregation"].filter((s) => outputs.some((o) => o.step === s));
+  return (
+    <>
+      <h3>Team answers, step by step (the aggregation is the final response)</h3>
+      {steps.map((step) => (
+        <div key={step}>
+          <h4>{step}</h4>
+          {outputs.filter((o) => o.step === step).map((o) => (
+            <details key={`${o.step}-${o.seat}`}>
+              <summary>
+                Seat {o.seat + 1} · {o.agent_id} · call #{o.model_call_id} · {o.text.split(/\s+/).length} words
+                {o.truncated && " · TRUNCATED"}
+                {o.revised_heading_found === false && " · no REVISED ASSESSMENT heading: the whole reply was passed on"}
+              </summary>
+              <pre className="box">{o.text}</pre>
+              {o.revised_text !== null && o.revised_heading_found && (
+                <>
+                  <b>Revised assessment passed to the aggregator</b>
+                  <pre className="box">{o.revised_text}</pre>
+                </>
+              )}
+            </details>
+          ))}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -357,15 +394,15 @@ function RunView({ id, guard, onChange, onSelectEvaluation }: {
         </button>
       </div>
 
-      <h3>OpenAI batches (generation)</h3>
+      <h3>OpenAI batches (generation; team conditions send one batch per step)</h3>
       <table>
         <thead>
-          <tr><th>#</th><th>Status</th><th>OpenAI batch</th><th>OpenAI status</th><th>Dilemmas</th><th>Done / failed</th><th>Submitted</th><th>Error</th></tr>
+          <tr><th>#</th><th>Step</th><th>Status</th><th>OpenAI batch</th><th>OpenAI status</th><th>Dilemmas</th><th>Done / failed</th><th>Submitted</th><th>Error</th></tr>
         </thead>
         <tbody>
           {run.batches.map((b) => (
             <tr key={b.id} className={b.error ? "failed" : ""}>
-              <td>{b.id}</td><td>{b.status}</td><td>{b.openai_batch_id ?? "–"}</td><td>{b.openai_status ?? "–"}</td>
+              <td>{b.id}</td><td>{b.purpose}</td><td>{b.status}</td><td>{b.openai_batch_id ?? "–"}</td><td>{b.openai_status ?? "–"}</td>
               <td>{b.evaluation_ids.length}</td>
               <td>{b.request_counts ? `${b.request_counts.completed ?? 0} / ${b.request_counts.failed ?? 0}` : "–"}</td>
               <td>{b.submitted_at ? new Date(b.submitted_at).toLocaleString() : "–"}</td>
@@ -498,7 +535,14 @@ function EvaluationView({ id, onChange, guard, onSelect }: {
           <pre className="box">{ev.config_snapshot.ethicist_system_prompt}</pre>
         </details>
       )}
-      <h3>Generated response</h3>
+      {typeof ev.config_snapshot.pluralistic_system_prompt === "string" && (
+        <details>
+          <summary>Agent system prompt ({String(ev.config_snapshot.pluralistic_system_prompt_version)}), as recorded</summary>
+          <pre className="box">{ev.config_snapshot.pluralistic_system_prompt}</pre>
+        </details>
+      )}
+      <AgentOutputs outputs={ev.agent_outputs} />
+      <h3>{ev.agent_outputs.length > 0 ? "Final response (aggregated)" : "Generated response"}</h3>
       {ev.response_truncated && (
         <div className="error">Truncated: the response hit max_output_tokens ({String(ev.config_snapshot.max_output_tokens)}).</div>
       )}
@@ -511,7 +555,7 @@ function EvaluationView({ id, onChange, guard, onSelect }: {
           <tr><th></th><th>Calls</th><th>Failed</th><th>Input</th><th>Cached in</th><th>Output</th><th>Reasoning (in output)</th><th>Cost</th><th>Time (s)</th></tr>
         </thead>
         <tbody>
-          {(["generation", "judge"] as const).map((k) => {
+          {USAGE_PURPOSES.filter((k) => ev.usage[k].calls > 0 || k === "judge").map((k) => {
             const u = ev.usage[k];
             return (
               <tr key={k}>
@@ -521,6 +565,7 @@ function EvaluationView({ id, onChange, guard, onSelect }: {
               </tr>
             );
           })}
+          <tr><td>answer (all generation steps)</td><td colSpan={6}></td><td>{usd(ev.usage.answer_cost_usd)}</td><td></td></tr>
           <tr><td><b>total</b></td><td colSpan={6}></td><td><b>{usd(ev.usage.total_cost_usd)}</b></td><td></td></tr>
         </tbody>
       </table>

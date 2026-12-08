@@ -186,8 +186,8 @@ def test_failed_lines_are_retried_and_expired_ones_do_not_count(db, mini_csv, fa
     s, run = _run(db, run_id)
     assert len(run.batches) == 2
     e1, e2 = run.evaluations
-    assert run_runner._failed_attempts(s, e1.id) == 1  # the 500 counts as an attempt
-    assert run_runner._failed_attempts(s, e2.id) == 0  # the expired request never ran
+    assert run_runner._failed_attempts(s, f"evaluation-{e1.id}") == 1  # the 500 counts as an attempt
+    assert run_runner._failed_attempts(s, f"evaluation-{e2.id}") == 0  # the expired request never ran
     assert e1.status == e2.status == COMPLETED
     s.close()
 

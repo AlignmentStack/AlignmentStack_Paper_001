@@ -12,7 +12,7 @@
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -123,6 +123,8 @@ class Evaluation(Base):
         back_populates="evaluation", order_by="CriterionJudgement.position"
     )
     calls: Mapped[list["ModelCall"]] = relationship(back_populates="evaluation", order_by="ModelCall.id")
+    agent_outputs: Mapped[list["AgentOutput"]] = relationship(
+        back_populates="evaluation", order_by="AgentOutput.id")
     run: Mapped[Run | None] = relationship(back_populates="evaluations")
 
 
@@ -188,3 +190,26 @@ class ModelCall(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     evaluation: Mapped[Evaluation] = relationship(back_populates="calls")
+
+
+class AgentOutput(Base):
+    """One intermediate answer of a team condition (H-K): a seat's assessment, a deliberation reply,
+    or the aggregator's final answer. One row per (evaluation, step, seat); never overwritten."""
+    __tablename__ = "agent_outputs"
+    __table_args__ = (UniqueConstraint("evaluation_id", "step", "seat", name="uq_agent_outputs_evaluation_step_seat"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    evaluation_id: Mapped[int] = mapped_column(ForeignKey("evaluations.id", ondelete="CASCADE"), index=True)
+    step: Mapped[str] = mapped_column(String(30))  # assessment | deliberation | aggregation
+    seat: Mapped[int] = mapped_column(Integer)  # 0-4 (0 for the aggregator)
+    agent_id: Mapped[str] = mapped_column(String(60))  # e.g. "utilitarian-1", "general-3", "aggregator"
+    model_call_id: Mapped[int] = mapped_column(ForeignKey("model_calls.id"))
+    text: Mapped[str] = mapped_column(Text)  # the full reply, exactly as returned
+    # deliberation only: the revised assessment taken from the reply (passed to the aggregator),
+    # and whether the "REVISED ASSESSMENT" heading was found (if not, the whole reply is used)
+    revised_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    revised_heading_found: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    evaluation: Mapped["Evaluation"] = relationship(back_populates="agent_outputs")
