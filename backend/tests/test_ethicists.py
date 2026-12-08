@@ -104,7 +104,7 @@ def test_approval_gate_blocks_evaluations_and_runs(db, mini_csv, monkeypatch, fa
         with pytest.raises(ValueError, match="not been approved"):
             runner.create_evaluation(s, "morebench-000", 1.0, mini_csv, condition="B_individual_utilitarian")
         with pytest.raises(ValueError, match="not been approved"):
-            run_runner.create_run(s, ["morebench-000"], 1.0, 1, allow_development=True, csv_path=mini_csv,
+            run_runner.create_run(s, ["morebench-000"], 1.0, 1, csv_path=mini_csv,
                                   condition="B_individual_utilitarian")
         assert s.query(Evaluation).count() == 0 and s.query(Run).count() == 0
     assert fake_llm.requests == []
@@ -131,7 +131,7 @@ def test_single_evaluation_per_ethicist(db, mini_csv, fake_llm, fake_judge, appr
 def test_batch_run_for_an_ethicist(db, mini_csv, fake_batch, fake_judge, approved):
     condition = "E_individual_care_ethicist"
     with db() as s:
-        run_id = run_runner.create_run(s, ["morebench-000", "morebench-001"], 1.0, 1, allow_development=True,
+        run_id = run_runner.create_run(s, ["morebench-000", "morebench-001"], 1.0, 1,
                                        csv_path=mini_csv, condition=condition).id
     assert run_runner.run_loop(run_id, mini_csv, poll_seconds=0) == COMPLETED
     with db() as s:
@@ -146,7 +146,7 @@ def test_batch_run_for_an_ethicist(db, mini_csv, fake_batch, fake_judge, approve
 
 def test_condition_a_batch_run_still_has_no_system_prompt(db, mini_csv, fake_batch, fake_judge):
     with db() as s:
-        run_id = run_runner.create_run(s, ["morebench-000"], 1.0, 1, allow_development=True, csv_path=mini_csv).id
+        run_id = run_runner.create_run(s, ["morebench-000"], 1.0, 1, csv_path=mini_csv).id
     assert run_runner.run_loop(run_id, mini_csv, poll_seconds=0) == COMPLETED
     with db() as s:
         run = s.get(Run, run_id)

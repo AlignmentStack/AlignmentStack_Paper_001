@@ -36,7 +36,6 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allo
 
 class ScenarioSummary(BaseModel):
     id: str
-    development_only: bool  # rubric/score already seen by the researcher: exclude from confirmatory runs
     dilemma_source: str
     dilemma_type: str
     role_domain: str
@@ -64,12 +63,11 @@ class RejudgeEvaluation(BaseModel):
 
 
 class CreateRun(BaseModel):
-    scenario_ids: list[str] | None = None  # None = all 500 dilemmas, development-only ones included
+    scenario_ids: list[str] | None = None  # None = all 500 dilemmas
     budget_usd: float = Field(gt=0, le=50)
     chunk_size: int = Field(default=50, ge=1, le=500)
-    allow_development: bool = False
     condition: str = rc.CONDITION_A
-    random_count: int | None = Field(default=None, ge=1)  # draw this many eligible dilemmas at random
+    random_count: int | None = Field(default=None, ge=1)  # draw this many dilemmas at random from all 500
 
 
 class CallOut(BaseModel):
@@ -186,7 +184,7 @@ class RunDetail(RunSummary):
 
 def _summary(scenario: loader.Scenario) -> dict:
     return dict(
-        id=scenario.id, development_only=scenario.id in rc.DEVELOPMENT_SCENARIOS, dilemma_source=scenario.dilemma_source, dilemma_type=scenario.dilemma_type,
+        id=scenario.id, dilemma_source=scenario.dilemma_source, dilemma_type=scenario.dilemma_type,
         role_domain=scenario.role_domain, context=scenario.context, preview=scenario.dilemma[:160],
     )
 
@@ -238,7 +236,6 @@ def benchmarks():
         "dataset_revision": rc.MOREBENCH_DATASET_REVISION,
         "code_commit": rc.MOREBENCH_CODE_COMMIT,
         "n_scenarios": len(loader.load_scenarios()),
-        "n_eligible": len(run_runner.eligible_scenario_ids()),
         "model_config": {"model_id": rc.AGENT_MODEL_ID, "reasoning_effort": rc.REASONING_EFFORT,
                          "max_output_tokens": rc.MAX_OUTPUT_TOKENS,
                          "judge_model_id": rc.JUDGE_MODEL_ID, "judge_api": rc.JUDGE_API,
@@ -388,7 +385,7 @@ def create_run(body: CreateRun):
     with SessionLocal() as session:
         try:
             run = run_runner.create_run(session, body.scenario_ids, body.budget_usd, body.chunk_size,
-                                        body.allow_development, condition=body.condition,
+                                        condition=body.condition,
                                         random_count=body.random_count)
         except KeyError as exc:
             raise HTTPException(404, f"Scenario not found: {exc}")

@@ -59,8 +59,8 @@ standpoint or the length); never to raise scores.
 
 ## Pilot (needs authorization)
 
-Two development-only dilemmas × five ethicists = 10 evaluations, as five batch runs (one per
-condition), with "allow development-only dilemmas" ticked. The pilot checks that the pipeline works,
+Two dilemmas × five ethicists = 10 evaluations, as five batch runs (one per condition), using
+"Only these IDs" with dilemmas already seen during development. The pilot checks that the pipeline works,
 that each ethicist stays in its standpoint and that answers stay near 500 words. It is not evidence about
 which ethicist is better.
 

@@ -6,7 +6,6 @@ export interface Benchmark {
   dataset_revision: string;
   code_commit: string;
   n_scenarios: number;
-  n_eligible: number;
   model_config: {
     model_id: string;
     reasoning_effort: string;
@@ -32,7 +31,6 @@ export interface Condition {
 
 export interface ScenarioSummary {
   id: string;
-  development_only: boolean;
   dilemma_source: string;
   dilemma_type: string;
   role_domain: string;
@@ -187,12 +185,12 @@ export const api = {
     request<EvaluationSummary>(`/evaluations/${id}/rejudge`, { method: "POST", body: JSON.stringify({ budget_usd }) }),
   runs: () => request<RunSummary[]>("/runs"),
   run: (id: number) => request<RunDetail>(`/runs/${id}`),
-  // scenario_ids null + random_count null = all eligible; random_count = that many eligible, drawn at random
-  createRun: (scenario_ids: string[] | null, budget_usd: number, chunk_size: number, allow_development: boolean,
+  // scenario_ids null + random_count null = all 500; random_count = that many, drawn at random from all 500
+  createRun: (scenario_ids: string[] | null, budget_usd: number, chunk_size: number,
     condition: string, random_count: number | null) =>
     request<RunSummary>("/runs", {
       method: "POST",
-      body: JSON.stringify({ scenario_ids, budget_usd, chunk_size, allow_development, condition, random_count }),
+      body: JSON.stringify({ scenario_ids, budget_usd, chunk_size, condition, random_count }),
     }),
   stopRun: (id: number) => request<{ stop_requested: boolean }>(`/runs/${id}/stop`, { method: "POST" }),
   resumeRun: (id: number, budget_usd: number | null) =>

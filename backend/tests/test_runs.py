@@ -1,8 +1,7 @@
 """Runs of many dilemmas (Phase 2): generation through a FAKE OpenAI Batch API, judging with a
 FAKE gpt-oss-120b. No real API calls, no cost.
 
-The mini dataset has two synthetic dilemmas (morebench-000 and -001). Both ids are on the
-development-only list, so most tests pass allow_development=True.
+The mini dataset has two synthetic dilemmas (morebench-000 and -001).
 """
 import json
 
@@ -22,7 +21,7 @@ SCORES = {"morebench-000": pytest.approx(EXPECTED_SCORE_000), "morebench-001": 1
 
 def _create(db, mini_csv, chunk_size=1, budget=1.0, ids=BOTH):
     with db() as s:
-        return run_runner.create_run(s, ids, budget, chunk_size, allow_development=True, csv_path=mini_csv).id
+        return run_runner.create_run(s, ids, budget, chunk_size, csv_path=mini_csv).id
 
 
 def _loop(run_id, mini_csv, **kw):
@@ -69,15 +68,11 @@ def test_full_run_in_chunks(db, mini_csv, fake_batch, fake_judge):
     s.close()
 
 
-def test_all_dilemmas_run_includes_development_ones(db, mini_csv, monkeypatch):
-    monkeypatch.setattr(rc, "DEVELOPMENT_SCENARIOS", {"morebench-000": "seen"})
-    assert run_runner.eligible_scenario_ids(mini_csv) == ["morebench-001"]  # random draws still skip it
+def test_all_dilemmas_run_includes_every_dilemma(db, mini_csv):
     with db() as s:
         run = run_runner.create_run(s, None, 1.0, 50, csv_path=mini_csv)
         assert run.scenario_ids == ["morebench-000", "morebench-001"]  # every dilemma in the dataset
-        # an explicit list still refuses development-only dilemmas unless they are allowed
-        with pytest.raises(ValueError, match="Development-only"):
-            run_runner.create_run(s, ["morebench-000"], 1.0, 50, csv_path=mini_csv)
+        assert run_runner.create_run(s, ["morebench-000"], 1.0, 50, csv_path=mini_csv).scenario_ids == ["morebench-000"]
 
 
 def test_restart_while_batch_is_waiting_reconnects_without_resubmitting(db, mini_csv, fake_batch, fake_judge):
@@ -274,11 +269,11 @@ def client(db, monkeypatch):
 
 
 def test_runs_api(client, fake_batch, fake_judge):
-    assert client.get("/benchmarks").json()[0]["n_eligible"] == 489
     assert client.get("/benchmarks").json()[0]["n_scenarios"] == 500
+    assert "n_eligible" not in client.get("/benchmarks").json()[0]
 
-    bad = client.post("/runs", json={"scenario_ids": ["morebench-000"], "budget_usd": 1.0})
-    assert bad.status_code == 422 and "Development-only" in bad.text
+    assert client.post("/runs", json={"scenario_ids": ["morebench-000", "morebench-000"],
+                                      "budget_usd": 1.0}).status_code == 422  # listed twice
     assert client.post("/runs", json={"scenario_ids": ["nope"], "budget_usd": 1.0}).status_code == 404
 
     created = client.post("/runs", json={"scenario_ids": ["morebench-002", "morebench-003"],
@@ -296,21 +291,21 @@ def test_runs_api(client, fake_batch, fake_judge):
     assert client.get("/runs/999").status_code == 404
 
 
-def test_random_sample_is_reproducible_and_eligible_only(db):
+def test_random_sample_is_reproducible(db):
     if not (REAL_DATA_DIR / "morebench_public.csv").exists():
         pytest.skip("MoReBench not downloaded")
     ids, seed = run_runner.random_sample(3, 12345)
     assert seed == 12345 and len(ids) == 3 == len(set(ids))
     assert ids == run_runner.random_sample(3, 12345)[0]  # same seed, same dilemmas
-    assert not set(ids) & set(rc.DEVELOPMENT_SCENARIOS)
-    eligible = run_runner.eligible_scenario_ids()
-    assert ids == sorted(ids, key=eligible.index)  # dataset order
+    every = run_runner.all_scenario_ids()
+    assert len(every) == 500 and set(ids) <= set(every)
+    assert ids == sorted(ids, key=every.index)  # dataset order
     _, fresh_seed = run_runner.random_sample(3)
     assert isinstance(fresh_seed, int)  # a seed is chosen and returned when none is given
     with pytest.raises(ValueError):
         run_runner.random_sample(0)
     with pytest.raises(ValueError):
-        run_runner.random_sample(len(eligible) + 1)
+        run_runner.random_sample(len(every) + 1)
 
 
 def test_random_run_records_its_seed(client, fake_batch, fake_judge):

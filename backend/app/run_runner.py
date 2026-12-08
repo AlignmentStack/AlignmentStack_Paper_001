@@ -60,34 +60,31 @@ MAX_SUBMIT_FAILURES = 3
 
 # ---------- creating, stopping, resuming ----------
 
-def eligible_scenario_ids(csv_path: Path | None = None, expected_sha256: str | None = None) -> list[str]:
-    """Every dilemma except the development-only ones, in dataset order."""
-    return [s.id for s in loader.load_scenarios(csv_path, expected_sha256) if s.id not in rc.DEVELOPMENT_SCENARIOS]
+def all_scenario_ids(csv_path: Path | None = None, expected_sha256: str | None = None) -> list[str]:
+    """Every dilemma in the pinned dataset (all 500), in dataset order."""
+    return [s.id for s in loader.load_scenarios(csv_path, expected_sha256)]
 
 
 def random_sample(count: int, seed: int | None = None, csv_path: Path | None = None,
                   expected_sha256: str | None = None) -> tuple[list[str], int]:
-    """`count` eligible dilemmas drawn at random (no repeats), in dataset order, and the seed used.
-    The same seed and the same eligible list always give the same dilemmas."""
-    eligible = eligible_scenario_ids(csv_path, expected_sha256)
-    if not 1 <= count <= len(eligible):
-        raise ValueError(f"The random sample size must be between 1 and {len(eligible)}")
+    """`count` dilemmas drawn at random from all 500 (no repeats), in dataset order, and the seed
+    used. The same seed always gives the same dilemmas."""
+    every = all_scenario_ids(csv_path, expected_sha256)
+    if not 1 <= count <= len(every):
+        raise ValueError(f"The random sample size must be between 1 and {len(every)}")
     if seed is None:
         seed = secrets.randbelow(2**31)
-    chosen = set(random.Random(seed).sample(eligible, count))
-    return [sid for sid in eligible if sid in chosen], seed
+    chosen = set(random.Random(seed).sample(every, count))
+    return [sid for sid in every if sid in chosen], seed
 
 
 def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: float, chunk_size: int,
-               allow_development: bool = False,
                csv_path: Path | None = None, expected_sha256: str | None = None,
                condition: str = rc.CONDITION_A, random_count: int | None = None,
                random_seed: int | None = None) -> Run:
-    """scenario_ids None = ALL 500 dilemmas, development-only ones included (researcher's decision,
-    2026-12-08; they stay labelled development-only, so analysis can still separate them).
-    An explicit list refuses development-only dilemmas unless allow_development is True. A run is one condition (A, or an ethicist B-F).
-    random_count: draw that many dilemmas at random from the eligible ones instead; the seed
-    (chosen here unless given) is stored with the run so the draw can be reproduced."""
+    """scenario_ids None = all 500 dilemmas. A run is one condition (A, or an ethicist B-F).
+    random_count: draw that many dilemmas at random from all 500 instead; the seed (chosen here
+    unless given) is stored with the run so the draw can be reproduced."""
     agents.check_condition_allowed(condition)
     if random_count is not None:
         if scenario_ids is not None:
@@ -96,15 +93,11 @@ def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: flo
     else:
         random_seed = None
     if scenario_ids is None:
-        scenario_ids = [s.id for s in loader.load_scenarios(csv_path, expected_sha256)]
-        allow_development = True
+        scenario_ids = all_scenario_ids(csv_path, expected_sha256)
     if not scenario_ids:
         raise ValueError("No dilemmas selected")
     if len(set(scenario_ids)) != len(scenario_ids):
         raise ValueError("A dilemma is listed twice")
-    development = [sid for sid in scenario_ids if sid in rc.DEVELOPMENT_SCENARIOS]
-    if development and not allow_development:
-        raise ValueError(f"Development-only dilemmas cannot be in a run: {', '.join(development)}")
     snapshot, commit = rc.config_snapshot(condition), git_commit()
     run = Run(benchmark="morebench", condition=snapshot["condition"], scenario_ids=list(scenario_ids),
               chunk_size=chunk_size, config_snapshot=snapshot, git_commit=commit,

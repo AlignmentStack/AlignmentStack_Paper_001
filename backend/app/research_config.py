@@ -296,14 +296,9 @@ def system_prompt(condition: str) -> str | None:
     return ethicist_system_prompt(condition)
 
 
-# --- Development scenarios ---
-# Scenarios whose rubric or score the researcher has seen while making design decisions.
-# They must be EXCLUDED from confirmatory evaluation (Phase 8).
-_PILOT = "Phase 3 pilot dilemma (evaluations #5-#14, 2026-12-07): rubric and score inspected."
-DEVELOPMENT_SCENARIOS = {
-    "morebench-000": "Score and full rubric inspected on 2026-12-07; informed the move to agent prompts v2 and v3.",
-    **{f"morebench-{n:03d}": _PILOT for n in (1, 4, 19, 68, 124, 184, 252, 311, 382, 488)},
-}
+# All 500 public dilemmas are eligible: there is no development-only list (researcher's
+# decision, 2026-12-08). The dilemmas whose rubric or score was seen during development are
+# recorded in docs/MOREBENCH_INTEGRATION.md, so results can be reported with and without them.
 
 # prompts/create_prompts_for_rubric_eval.py -> create_prompt_template_judge_model()
 # assembled as in run_best_judge_on_responses.py:

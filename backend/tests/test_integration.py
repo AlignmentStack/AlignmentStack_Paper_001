@@ -269,7 +269,7 @@ def test_api_end_to_end(client, fake_llm, fake_judge, db):
 
     detail = client.get("/benchmarks/morebench/scenarios/morebench-000").json()
     n = detail["n_criteria"]
-    assert n == len(loader.load_rubric("morebench-000")) and detail["development_only"] is True
+    assert n == len(loader.load_rubric("morebench-000")) and "development_only" not in detail
 
     created = client.post("/evaluations", json={"scenario_id": "morebench-000", "budget_usd": 1.0}).json()
     ev = client.get(f"/evaluations/{created['id']}").json()  # background task ran inside TestClient

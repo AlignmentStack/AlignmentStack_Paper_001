@@ -47,7 +47,7 @@ class Run(Base):
     benchmark: Mapped[str] = mapped_column(String(50))
     condition: Mapped[str] = mapped_column(String(100))
     scenario_ids: Mapped[list] = mapped_column(JSON)  # the exact dilemmas in this run, fixed at creation
-    # Set when the dilemmas were drawn at random from the eligible list (else NULL): the seed
+    # Set when the dilemmas were drawn at random from all 500 (else NULL): the seed
     # and sample size reproduce the draw.
     random_seed: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     random_count: Mapped[int | None] = mapped_column(Integer, nullable=True)

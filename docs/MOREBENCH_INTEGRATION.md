@@ -91,20 +91,22 @@ Each of these applies equally to every experimental condition.
 settings refuses to resume and fails with an explanation. Start a new evaluation instead, so
 the settings recorded with each evaluation always match what was actually sent.
 
-## Development scenarios
+## Dilemmas seen during development
 
-Scenarios whose rubric or score has been looked at while making design decisions are listed in
-`DEVELOPMENT_SCENARIOS` (`research_config.py`) and labelled "development only" in the
-frontend. They must be excluded from the confirmatory evaluation.
+**All 500 dilemmas are used.** There is no development-only list in the code (researcher's decision,
+2026-12-08): runs, random draws and lists of IDs can use any dilemma.
 
-- `morebench-000`: its score and full rubric were inspected on 2026-12-07 before agent prompt v2 was chosen.
-- The 10 pilot dilemmas (evaluations #5–#14): `morebench-001`, `004`, `019`, `068`, `124`, `184`, `252`,
-  `311`, `382`, `488`. Their rubrics and scores were inspected on 2026-12-07.
+These dilemmas had their rubric or score looked at while the prompts were being designed or tested.
+Results on them may be slightly flattering, so the final analysis should be reported both with and
+without them:
 
-That leaves **489 eligible dilemmas**. The "all" option of a run uses **all 500 dilemmas**, development-only
-ones included (researcher's decision, 2026-12-08); they stay labelled development-only, so the analysis
-can report results with and without them. Random draws use only eligible dilemmas, and an explicit
-list refuses development-only dilemmas unless they are allowed.
+- `morebench-000`: score and full rubric inspected on 2026-12-07, before agent prompts v2 and v3.
+- `morebench-001`, `004`, `019`, `068`, `124`, `184`, `252`, `311`, `382`, `488`: the first pilot
+  (evaluations #5–#14, condition A, gpt-6-luna as judge); rubrics and scores inspected on 2026-12-07.
+- `morebench-009`, `145`, `240` (utilitarian test, run 8) and `365`, `406`, `462` (deontologist test,
+  run 9): scores seen on 2026-12-08, after the ethicist prompts were approved.
+
+Add any further dilemmas whose results are looked at before the final runs.
 
 ## Length
 

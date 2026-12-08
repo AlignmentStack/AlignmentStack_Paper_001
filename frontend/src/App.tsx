@@ -78,7 +78,6 @@ export default function App() {
               {scenarios.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.id} · {s.dilemma_source} · {s.dilemma_type} · {s.role_domain}
-                  {s.development_only ? " · [development only]" : ""}
                 </option>
               ))}
             </select>
@@ -101,12 +100,6 @@ export default function App() {
         <ConditionPicker bench={bench} value={condition} onChange={setCondition} />
         {scenario && (
           <>
-            {scenario.development_only && (
-              <div className="error">
-                Development scenario: its rubric or score has already been inspected, so it must be
-                excluded from confirmatory evaluation.
-              </div>
-            )}
             <pre className="box">{scenario.dilemma}</pre>
             <p>
               {scenario.n_criteria} rubric criteria → 1 generation call + {scenario.n_criteria} judge calls. The run
@@ -208,12 +201,11 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [selectedRun, setSelectedRun] = useState<number | null>(null);
-  // Which dilemmas: a random sample of eligible ones (the default), all 500, or a list of IDs.
+  // Which dilemmas: a random sample (the default), all 500, or a list of IDs.
   const [mode, setMode] = useState<"random" | "all" | "ids">("random");
   const [randomCount, setRandomCount] = useState("3");
   const [creating, setCreating] = useState(false);
   const [customIds, setCustomIds] = useState("");
-  const [allowDevelopment, setAllowDevelopment] = useState(false);
   const [budget, setBudget] = useState("5.00");
   const [chunkSize, setChunkSize] = useState("50");
   const [condition, setCondition] = useState("A_single_general_agent");
@@ -231,7 +223,7 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
     setCreating(true); // no double starts while the request is in flight
     return guard(async () => {
       const created = await api.createRun(mode === "ids" ? ids : null, Number(budget), Number(chunkSize),
-        allowDevelopment, condition, mode === "random" ? Number(randomCount) : null);
+        condition, mode === "random" ? Number(randomCount) : null);
       setSelectedRun(created.id);
       await refresh();
     }).finally(() => setCreating(false));
@@ -244,12 +236,12 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
       <div className="row">
         <label>
           <input type="radio" checked={mode === "random"} onChange={() => setMode("random")} />{" "}
-          <input value={randomCount} onChange={(e) => setRandomCount(e.target.value)} size={3} /> eligible dilemmas
-          drawn at random
+          <input value={randomCount} onChange={(e) => setRandomCount(e.target.value)} size={3} /> dilemmas drawn at
+          random
         </label>
         <label>
           <input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> All{" "}
-          {bench?.n_scenarios ?? "…"} dilemmas (development-only included, still labelled)
+          {bench?.n_scenarios ?? "…"} dilemmas
         </label>
         <label>
           <input type="radio" checked={mode === "ids"} onChange={() => setMode("ids")} /> Only these IDs
@@ -264,10 +256,6 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
             cols={70}
             placeholder="morebench-002, morebench-003, …"
           />
-          <label>
-            <input type="checkbox" checked={allowDevelopment} onChange={(e) => setAllowDevelopment(e.target.checked)} />{" "}
-            allow development-only dilemmas
-          </label>
           <span className="muted">{ids.length} selected</span>
         </div>
       )}
@@ -339,7 +327,7 @@ function RunView({ id, guard, onChange, onSelectEvaluation }: {
       <h3>Run #{run.id} · {run.condition}</h3>
       {run.random_seed !== null && (
         <p className="muted">
-          {run.random_count} dilemmas drawn at random from the eligible list (seed {run.random_seed}):{" "}
+          {run.random_count} dilemmas drawn at random from all 500 (seed {run.random_seed}):{" "}
           {run.evaluations.map((e) => e.scenario_id).join(", ")}
         </p>
       )}

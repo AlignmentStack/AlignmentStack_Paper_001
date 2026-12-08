@@ -73,10 +73,9 @@ def test_config_snapshot_records_researcher_decisions():
     assert snap["morebench_judgement_type"] == "model_resp"
 
 
-def test_viewed_scenarios_are_marked_development_only():
-    pilot = ["morebench-000", "morebench-001", "morebench-004", "morebench-019", "morebench-068",
-             "morebench-124", "morebench-184", "morebench-252", "morebench-311", "morebench-382", "morebench-488"]
-    assert sorted(rc.DEVELOPMENT_SCENARIOS) == pilot
+def test_there_is_no_development_only_list():
+    """Researcher's decision (2026-12-08): all 500 dilemmas are eligible."""
+    assert not hasattr(rc, "DEVELOPMENT_SCENARIOS")
 
 # ---------- loader ----------
 
