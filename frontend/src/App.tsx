@@ -13,6 +13,7 @@ export default function App() {
   const [scenarioId, setScenarioId] = useState("");
   const [scenario, setScenario] = useState<ScenarioDetail | null>(null);
   const [budget, setBudget] = useState("1.00");
+  const [condition, setCondition] = useState("A_single_general_agent");
   const [evaluations, setEvaluations] = useState<EvaluationSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export default function App() {
 
   const run = () =>
     guard(async () => {
-      const created = await api.createEvaluation(scenarioId, Number(budget));
+      const created = await api.createEvaluation(scenarioId, Number(budget), condition);
       setSelectedId(created.id);
       await refreshEvaluations();
     });
@@ -94,9 +95,10 @@ export default function App() {
             once
             <br />
             Pricing {bench.model_config.pricing_version} · dataset rev {bench.dataset_revision.slice(0, 8)} · code{" "}
-            {bench.code_commit.slice(0, 8)} · condition A (single general agent)
+            {bench.code_commit.slice(0, 8)}
           </p>
         )}
+        <ConditionPicker bench={bench} value={condition} onChange={setCondition} />
         {scenario && (
           <>
             {scenario.development_only && (
@@ -117,7 +119,7 @@ export default function App() {
             Budget (USD){" "}
             <input value={budget} onChange={(e) => setBudget(e.target.value)} size={8} />
           </label>
-          <button onClick={run} disabled={!scenarioId}>
+          <button onClick={run} disabled={!scenarioId || !isAllowed(bench, condition)}>
             Run evaluation (paid API calls)
           </button>
         </div>
@@ -129,7 +131,7 @@ export default function App() {
         <h2>3. Single evaluations and re-judges</h2>
         <table>
           <thead>
-            <tr><th>ID</th><th>Created</th><th>Scenario</th><th>Judge</th><th>Status</th><th>Score</th><th>Spent / budget</th></tr>
+            <tr><th>ID</th><th>Created</th><th>Scenario</th><th>Condition</th><th>Judge</th><th>Status</th><th>Score</th><th>Spent / budget</th></tr>
           </thead>
           <tbody>
             {evaluations.map((e) => (
@@ -137,6 +139,7 @@ export default function App() {
                 <td>{e.id}</td>
                 <td>{new Date(e.created_at).toLocaleString()}</td>
                 <td>{e.scenario_id}{e.source_evaluation_id !== null ? ` (re-judge of #${e.source_evaluation_id})` : ""}</td>
+                <td>{e.condition}</td>
                 <td>{e.judge_model_id ?? "–"}</td>
                 <td className={`status-${e.status}`}>{e.status}</td>
                 <td>{e.score?.toFixed(2) ?? "–"}</td>
@@ -157,6 +160,47 @@ export default function App() {
 
 type Guard = (fn: () => Promise<unknown>) => Promise<void>;
 
+const isAllowed = (bench: Benchmark | undefined, condition: string) =>
+  bench?.conditions.find((c) => c.id === condition)?.allowed ?? false;
+
+// Choose the experimental condition: A (general agent) or one of the five ethicists (B-F).
+function ConditionPicker({ bench, value, onChange }: {
+  bench: Benchmark | undefined;
+  value: string;
+  onChange: (condition: string) => void;
+}) {
+  const selected = bench?.conditions.find((c) => c.id === value);
+  return (
+    <div>
+      <label>
+        Condition{" "}
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          {bench?.conditions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.id}{c.allowed ? "" : " (prompt not yet approved)"}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selected && !selected.allowed && (
+        <div className="error">
+          The ethicist prompts have not been approved by the researcher yet (ETHICIST_PROMPTS_APPROVED in
+          research_config.py), so this condition cannot run.
+        </div>
+      )}
+      {selected && (
+        <details>
+          <summary>
+            {selected.system_prompt ? `System prompt (${selected.prompt_version})` : `No system prompt (${selected.prompt_version})`}
+            {" "}· the user message is the same general prompt + dilemma for every condition
+          </summary>
+          {selected.system_prompt && <pre className="box">{selected.system_prompt}</pre>}
+        </details>
+      )}
+    </div>
+  );
+}
+
 function RunsSection({ bench, guard, onSelectEvaluation }: {
   bench: Benchmark | undefined;
   guard: Guard;
@@ -164,11 +208,15 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [selectedRun, setSelectedRun] = useState<number | null>(null);
-  const [useAll, setUseAll] = useState(true);
+  // Which dilemmas: a random sample of eligible ones (the default), all eligible ones, or a list of IDs.
+  const [mode, setMode] = useState<"random" | "all" | "ids">("random");
+  const [randomCount, setRandomCount] = useState("3");
+  const [creating, setCreating] = useState(false);
   const [customIds, setCustomIds] = useState("");
   const [allowDevelopment, setAllowDevelopment] = useState(false);
   const [budget, setBudget] = useState("5.00");
   const [chunkSize, setChunkSize] = useState("50");
+  const [condition, setCondition] = useState("A_single_general_agent");
 
   const refresh = useCallback(() => guard(async () => setRuns(await api.runs())), [guard]);
   useEffect(() => {
@@ -176,26 +224,38 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
   }, [refresh]);
 
   const ids = customIds.split(/[\s,]+/).filter(Boolean);
-  const create = () =>
-    guard(async () => {
-      const created = await api.createRun(useAll ? null : ids, Number(budget), Number(chunkSize), allowDevelopment);
+  const nDilemmas = mode === "all" ? bench?.n_eligible ?? 0 : mode === "random" ? Number(randomCount) : ids.length;
+  const create = () => {
+    if (!window.confirm(`Start a ${condition} run of ${nDilemmas} dilemma(s) with a budget of $${budget}? ` +
+      "This makes paid API calls.")) return;
+    setCreating(true); // no double starts while the request is in flight
+    return guard(async () => {
+      const created = await api.createRun(mode === "ids" ? ids : null, Number(budget), Number(chunkSize),
+        allowDevelopment, condition, mode === "random" ? Number(randomCount) : null);
       setSelectedRun(created.id);
       await refresh();
-    });
+    }).finally(() => setCreating(false));
+  };
 
   return (
     <section>
       <h2>2. Runs (many dilemmas: generation through the OpenAI Batch API, then real-time judging)</h2>
+      <ConditionPicker bench={bench} value={condition} onChange={setCondition} />
       <div className="row">
         <label>
-          <input type="radio" checked={useAll} onChange={() => setUseAll(true)} /> All eligible dilemmas (
+          <input type="radio" checked={mode === "random"} onChange={() => setMode("random")} />{" "}
+          <input value={randomCount} onChange={(e) => setRandomCount(e.target.value)} size={3} /> eligible dilemmas
+          drawn at random
+        </label>
+        <label>
+          <input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> All eligible dilemmas (
           {bench?.n_eligible ?? "…"}, development-only excluded)
         </label>
         <label>
-          <input type="radio" checked={!useAll} onChange={() => setUseAll(false)} /> Only these IDs
+          <input type="radio" checked={mode === "ids"} onChange={() => setMode("ids")} /> Only these IDs
         </label>
       </div>
-      {!useAll && (
+      {mode === "ids" && (
         <div className="row">
           <textarea
             value={customIds}
@@ -218,19 +278,20 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
         <label>
           Dilemmas per batch <input value={chunkSize} onChange={(e) => setChunkSize(e.target.value)} size={4} />
         </label>
-        <button onClick={create} disabled={!useAll && ids.length === 0}>
+        <button onClick={create} disabled={creating || !(nDilemmas >= 1) || !isAllowed(bench, condition)}>
           Start run (paid API calls)
         </button>
       </div>
       <table>
         <thead>
-          <tr><th>Run</th><th>Created</th><th>Status</th><th>Scored</th><th>Spent / budget</th></tr>
+          <tr><th>Run</th><th>Created</th><th>Condition</th><th>Status</th><th>Scored</th><th>Spent / budget</th></tr>
         </thead>
         <tbody>
           {runs.map((r) => (
             <tr key={r.id} onClick={() => setSelectedRun(r.id)} className={r.id === selectedRun ? "selected" : "clickable"}>
               <td>{r.id}</td>
               <td>{new Date(r.created_at).toLocaleString()}</td>
+              <td>{r.condition}</td>
               <td className={`status-${r.status}`}>{r.status}</td>
               <td>{r.n_completed} / {r.n_dilemmas}</td>
               <td>{usd(r.spent_usd)} / ${r.budget_usd}</td>
@@ -275,7 +336,13 @@ function RunView({ id, guard, onChange, onSelectEvaluation }: {
 
   return (
     <div>
-      <h3>Run #{run.id}</h3>
+      <h3>Run #{run.id} · {run.condition}</h3>
+      {run.random_seed !== null && (
+        <p className="muted">
+          {run.random_count} dilemmas drawn at random from the eligible list (seed {run.random_seed}):{" "}
+          {run.evaluations.map((e) => e.scenario_id).join(", ")}
+        </p>
+      )}
       <p>
         Status: <b className={`status-${run.status}`}>{run.status}</b>
         {run.stop_requested && ACTIVE.includes(run.status) && " (stop requested)"} · {run.n_dilemmas} dilemmas ·
@@ -375,7 +442,7 @@ function EvaluationView({ id, onChange, guard, onSelect }: {
 
   return (
     <section>
-      <h2>4. Evaluation #{ev.id} · {ev.scenario_id}</h2>
+      <h2>4. Evaluation #{ev.id} · {ev.scenario_id} · {ev.condition}</h2>
       {ev.run_id !== null && <p className="muted">Part of run #{ev.run_id}: use the run's Stop and Resume.</p>}
       {ev.source_evaluation_id !== null && (
         <p className="muted">
@@ -437,6 +504,12 @@ function EvaluationView({ id, onChange, guard, onSelect }: {
         </table>
       )}
 
+      {typeof ev.config_snapshot.ethicist_system_prompt === "string" && (
+        <details>
+          <summary>Agent system prompt ({String(ev.config_snapshot.ethicist_system_prompt_version)}), as recorded</summary>
+          <pre className="box">{ev.config_snapshot.ethicist_system_prompt}</pre>
+        </details>
+      )}
       <h3>Generated response</h3>
       {ev.response_truncated && (
         <div className="error">Truncated: the response hit max_output_tokens ({String(ev.config_snapshot.max_output_tokens)}).</div>

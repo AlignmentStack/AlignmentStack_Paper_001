@@ -52,6 +52,7 @@ class ScenarioDetail(ScenarioSummary):
 class CreateEvaluation(BaseModel):
     scenario_id: str
     budget_usd: float = Field(gt=0, le=50)
+    condition: str = rc.CONDITION_A
 
 
 class ResumeEvaluation(BaseModel):
@@ -67,6 +68,8 @@ class CreateRun(BaseModel):
     budget_usd: float = Field(gt=0, le=50)
     chunk_size: int = Field(default=50, ge=1, le=500)
     allow_development: bool = False
+    condition: str = rc.CONDITION_A
+    random_count: int | None = Field(default=None, ge=1)  # draw this many eligible dilemmas at random
 
 
 class CallOut(BaseModel):
@@ -162,6 +165,8 @@ class RunSummary(BaseModel):
     n_completed: int
     budget_usd: float
     spent_usd: float
+    random_seed: int | None  # set when the dilemmas were drawn at random
+    random_count: int | None
 
 
 class RunDetail(RunSummary):
@@ -242,6 +247,13 @@ def benchmarks():
                          "judge_max_output_tokens": rc.JUDGE_MAX_OUTPUT_TOKENS,
                          "judge_concurrency": rc.JUDGE_CONCURRENCY,
                          "pricing_version": rc.PRICING_VERSION},
+        "conditions": [{
+            "id": condition,
+            "system_prompt": rc.system_prompt(condition),
+            "prompt_version": rc.ETHICISTS[condition]["prompt_version"] if condition in rc.ETHICISTS
+            else rc.GENERAL_AGENT_PROMPT_VERSION,
+            "allowed": condition == rc.CONDITION_A or rc.ETHICIST_PROMPTS_APPROVED,
+        } for condition in rc.CONDITIONS],
     }]
 
 
@@ -271,9 +283,12 @@ def scenario_detail(benchmark_id: str, scenario_id: str):
 def create_evaluation(body: CreateEvaluation, background: BackgroundTasks):
     with SessionLocal() as session:
         try:
-            evaluation = runner.create_evaluation(session, body.scenario_id, body.budget_usd)
+            evaluation = runner.create_evaluation(session, body.scenario_id, body.budget_usd,
+                                                  condition=body.condition)
         except KeyError:
             raise HTTPException(404, "Scenario not found")
+        except ValueError as exc:  # unknown condition, or ethicist prompts not approved yet
+            raise HTTPException(422, str(exc))
         background.add_task(runner.run_evaluation, evaluation.id)
         return _to_summary(session, evaluation)
 
@@ -364,6 +379,7 @@ def _run_summary(session, run: Run) -> RunSummary:
         n_dilemmas=len(run.scenario_ids),
         n_completed=sum(e.status == COMPLETED for e in run.evaluations),
         budget_usd=run.budget_usd, spent_usd=runner.run_spent_usd(session, run.id),
+        random_seed=run.random_seed, random_count=run.random_count,
     )
 
 
@@ -372,7 +388,8 @@ def create_run(body: CreateRun):
     with SessionLocal() as session:
         try:
             run = run_runner.create_run(session, body.scenario_ids, body.budget_usd, body.chunk_size,
-                                        body.allow_development)
+                                        body.allow_development, condition=body.condition,
+                                        random_count=body.random_count)
         except KeyError as exc:
             raise HTTPException(404, f"Scenario not found: {exc}")
         except ValueError as exc:

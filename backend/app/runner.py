@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from app import judge_llm, llm
 from app import research_config as rc
-from app.agents import general
+from app import agents
 from app.benchmarks.morebench import judge, loader
 from app.config import REPO_ROOT
 from app.database import SessionLocal
@@ -83,7 +83,7 @@ def new_evaluation(session: Session, scenario_id: str, budget_usd: float, snapsh
     rubric = loader.load_rubric(scenario_id, csv_path, expected_sha256)
     evaluation = Evaluation(
         benchmark="morebench", scenario_id=scenario.id, scenario_sha256=scenario.dilemma_sha256,
-        condition="A_single_general_agent", config_snapshot=snapshot, git_commit=commit,
+        condition=snapshot["condition"], config_snapshot=snapshot, git_commit=commit,
         budget_usd=budget_usd, status=PENDING, **extra,
     )
     session.add(evaluation)
@@ -98,9 +98,10 @@ def new_evaluation(session: Session, scenario_id: str, budget_usd: float, snapsh
 
 def create_evaluation(
     session: Session, scenario_id: str, budget_usd: float,
-    csv_path: Path | None = None, expected_sha256: str | None = None,
+    csv_path: Path | None = None, expected_sha256: str | None = None, condition: str = rc.CONDITION_A,
 ) -> Evaluation:
-    evaluation = new_evaluation(session, scenario_id, budget_usd, rc.config_snapshot(), git_commit(),
+    agents.check_condition_allowed(condition)
+    evaluation = new_evaluation(session, scenario_id, budget_usd, rc.config_snapshot(condition), git_commit(),
                                 csv_path, expected_sha256)
     session.commit()
     return evaluation
@@ -109,14 +110,15 @@ def create_evaluation(
 def create_rejudge(session: Session, source_id: int, budget_usd: float,
                    csv_path: Path | None = None, expected_sha256: str | None = None) -> Evaluation:
     """A new evaluation that judges an existing evaluation's saved response again with the
-    CURRENT judge settings. The response is copied, not generated again."""
+    CURRENT judge settings. The response is copied, not generated again. The new evaluation
+    keeps the source's condition (the agent that wrote the response)."""
     source = session.get(Evaluation, source_id)
     if source is None:
         raise KeyError(source_id)
     if source.response_text is None:
         raise ValueError("That evaluation has no response to judge")
     evaluation = new_evaluation(
-        session, source.scenario_id, budget_usd, rc.config_snapshot(), git_commit(),
+        session, source.scenario_id, budget_usd, rc.config_snapshot(source.condition), git_commit(),
         csv_path, expected_sha256, source_evaluation_id=source.id, response_text=source.response_text,
         response_truncated=source.response_truncated,
     )
@@ -184,14 +186,13 @@ def record_result(row: ModelCall, parsed: llm.ParsedResponse) -> bool:
     return not parsed.truncated and parsed.api_status != "incomplete"
 
 
-def _call(session: Session, evaluation: Evaluation, purpose: str, api: ModuleType, prompt: str,
+def _call(session: Session, evaluation: Evaluation, purpose: str, api: ModuleType, request: dict,
           criterion: CriterionJudgement | None = None) -> tuple[ModelCall, bool]:
     """One direct attempt: stop/budget check, send, record. `api` is llm (agent, OpenAI)
     or judge_llm (judge, OpenRouter). Returns (the saved row, whether another attempt could succeed)."""
     halt = halt_reason(session, evaluation)
     if halt:
         raise halt
-    request = api.build_request(prompt)
     row = ModelCall(
         evaluation_id=evaluation.id, purpose=purpose,
         criterion_judgement_id=criterion.id if criterion else None,
@@ -213,11 +214,11 @@ def _call(session: Session, evaluation: Evaluation, purpose: str, api: ModuleTyp
 
 
 def _generate(session: Session, evaluation: Evaluation, scenario: loader.Scenario) -> None:
-    prompt = general.build_prompt(scenario.dilemma)  # dilemma text only: no rubric
+    request = agents.build_request(evaluation.condition, scenario.dilemma)  # dilemma text only: no rubric
     for attempt in range(MAX_ATTEMPTS_PER_CALL):
         if attempt:
             wait_before_retry(attempt)
-        row, retryable = _call(session, evaluation, "generation", llm, prompt)
+        row, retryable = _call(session, evaluation, "generation", llm, request)
         if row.succeeded:
             evaluation.response_text = row.output_text
             # Truncated-but-non-empty responses are kept and judged, but flagged so the
@@ -255,7 +256,7 @@ def judge_pending(evaluation_ids: list[int]) -> None:
         with SessionLocal() as session:
             criterion = session.get(CriterionJudgement, criterion_id)
             evaluation = criterion.evaluation
-            prompt = judge.build_prompt(evaluation.response_text, criterion.title)
+            request = judge_llm.build_request(judge.build_prompt(evaluation.response_text, criterion.title))
             row = None
             for attempt in range(MAX_ATTEMPTS_PER_CALL):
                 if attempt:
@@ -263,7 +264,7 @@ def judge_pending(evaluation_ids: list[int]) -> None:
                 if first_halt:
                     return
                 try:
-                    row, retryable = _call(session, evaluation, "judge", judge_llm, prompt, criterion)
+                    row, retryable = _call(session, evaluation, "judge", judge_llm, request, criterion)
                 except _Halt as halt:
                     halt_all(halt)
                     return
@@ -316,7 +317,7 @@ def run_evaluation(evaluation_id: int, csv_path: Path | None = None, expected_sh
             scenario = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256)
             if scenario.dilemma_sha256 != evaluation.scenario_sha256:
                 raise _Halt(FAILED, "Scenario text changed since this evaluation was created")
-            if evaluation.config_snapshot != rc.config_snapshot():
+            if evaluation.config_snapshot != rc.config_snapshot(evaluation.condition):
                 # Never finish an evaluation with settings different from the ones it recorded.
                 raise _Halt(FAILED, "The research configuration has changed since this evaluation was "
                                     "created, so it cannot be resumed. Start a new evaluation instead.")

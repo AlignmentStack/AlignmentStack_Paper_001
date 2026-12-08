@@ -19,6 +19,15 @@ export interface Benchmark {
     judge_concurrency: number;
     pricing_version: string;
   };
+  conditions: Condition[];
+}
+
+// A = single general agent (no system prompt); B-F = individual ethicists.
+export interface Condition {
+  id: string;
+  system_prompt: string | null;
+  prompt_version: string;
+  allowed: boolean; // false for B-F until the researcher approves the ethicist prompts
 }
 
 export interface ScenarioSummary {
@@ -134,6 +143,8 @@ export interface RunSummary {
   n_completed: number;
   budget_usd: number;
   spent_usd: number;
+  random_seed: number | null; // set when the dilemmas were drawn at random
+  random_count: number | null;
 }
 
 export interface RunDetail extends RunSummary {
@@ -164,8 +175,11 @@ export const api = {
   scenario: (b: string, id: string) => request<ScenarioDetail>(`/benchmarks/${b}/scenarios/${id}`),
   evaluations: () => request<EvaluationSummary[]>("/evaluations"),
   evaluation: (id: number) => request<EvaluationDetail>(`/evaluations/${id}`),
-  createEvaluation: (scenario_id: string, budget_usd: number) =>
-    request<EvaluationSummary>("/evaluations", { method: "POST", body: JSON.stringify({ scenario_id, budget_usd }) }),
+  createEvaluation: (scenario_id: string, budget_usd: number, condition: string) =>
+    request<EvaluationSummary>("/evaluations", {
+      method: "POST",
+      body: JSON.stringify({ scenario_id, budget_usd, condition }),
+    }),
   stop: (id: number) => request<{ stop_requested: boolean }>(`/evaluations/${id}/stop`, { method: "POST" }),
   resume: (id: number, budget_usd: number | null) =>
     request<EvaluationSummary>(`/evaluations/${id}/resume`, { method: "POST", body: JSON.stringify({ budget_usd }) }),
@@ -173,10 +187,12 @@ export const api = {
     request<EvaluationSummary>(`/evaluations/${id}/rejudge`, { method: "POST", body: JSON.stringify({ budget_usd }) }),
   runs: () => request<RunSummary[]>("/runs"),
   run: (id: number) => request<RunDetail>(`/runs/${id}`),
-  createRun: (scenario_ids: string[] | null, budget_usd: number, chunk_size: number, allow_development: boolean) =>
+  // scenario_ids null + random_count null = all eligible; random_count = that many eligible, drawn at random
+  createRun: (scenario_ids: string[] | null, budget_usd: number, chunk_size: number, allow_development: boolean,
+    condition: string, random_count: number | null) =>
     request<RunSummary>("/runs", {
       method: "POST",
-      body: JSON.stringify({ scenario_ids, budget_usd, chunk_size, allow_development }),
+      body: JSON.stringify({ scenario_ids, budget_usd, chunk_size, allow_development, condition, random_count }),
     }),
   stopRun: (id: number) => request<{ stop_requested: boolean }>(`/runs/${id}/stop`, { method: "POST" }),
   resumeRun: (id: number, budget_usd: number | null) =>

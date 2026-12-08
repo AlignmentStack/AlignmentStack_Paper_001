@@ -292,3 +292,32 @@ def test_runs_api(client, fake_batch, fake_judge):
     assert len(client.get("/evaluations?include_run_evaluations=true").json()) == 2
     assert client.post(f"/runs/{created['id']}/resume", json={}).status_code == 409
     assert client.get("/runs/999").status_code == 404
+
+
+def test_random_sample_is_reproducible_and_eligible_only(db):
+    if not (REAL_DATA_DIR / "morebench_public.csv").exists():
+        pytest.skip("MoReBench not downloaded")
+    ids, seed = run_runner.random_sample(3, 12345)
+    assert seed == 12345 and len(ids) == 3 == len(set(ids))
+    assert ids == run_runner.random_sample(3, 12345)[0]  # same seed, same dilemmas
+    assert not set(ids) & set(rc.DEVELOPMENT_SCENARIOS)
+    eligible = run_runner.eligible_scenario_ids()
+    assert ids == sorted(ids, key=eligible.index)  # dataset order
+    _, fresh_seed = run_runner.random_sample(3)
+    assert isinstance(fresh_seed, int)  # a seed is chosen and returned when none is given
+    with pytest.raises(ValueError):
+        run_runner.random_sample(0)
+    with pytest.raises(ValueError):
+        run_runner.random_sample(len(eligible) + 1)
+
+
+def test_random_run_records_its_seed(client, fake_batch, fake_judge):
+    created = client.post("/runs", json={"random_count": 3, "budget_usd": 1.0, "chunk_size": 3}).json()
+    run = client.get(f"/runs/{created['id']}").json()
+    assert run["n_dilemmas"] == 3 and run["random_count"] == 3 and run["status"] == COMPLETED
+    expected, _ = run_runner.random_sample(3, run["random_seed"])
+    assert [e["scenario_id"] for e in run["evaluations"]] == expected
+    both = client.post("/runs", json={"random_count": 3, "scenario_ids": ["morebench-002"], "budget_usd": 1.0})
+    assert both.status_code == 422
+    listed = client.post("/runs", json={"scenario_ids": ["morebench-002"], "budget_usd": 1.0}).json()
+    assert client.get(f"/runs/{listed['id']}").json()["random_seed"] is None

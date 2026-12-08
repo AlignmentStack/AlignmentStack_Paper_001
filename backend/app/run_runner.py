@@ -29,6 +29,8 @@ MAX_ATTEMPTS_PER_CALL failed attempts. Requests that were only cancelled or expi
 response fails that dilemma only; the rest of the run continues.
 """
 import json
+import random
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -39,7 +41,7 @@ from sqlalchemy.orm import Session
 
 from app import config, llm
 from app import research_config as rc
-from app.agents import general
+from app import agents
 from app.benchmarks.morebench import loader
 from app.database import SessionLocal
 from app.db_models import (
@@ -63,11 +65,35 @@ def eligible_scenario_ids(csv_path: Path | None = None, expected_sha256: str | N
     return [s.id for s in loader.load_scenarios(csv_path, expected_sha256) if s.id not in rc.DEVELOPMENT_SCENARIOS]
 
 
+def random_sample(count: int, seed: int | None = None, csv_path: Path | None = None,
+                  expected_sha256: str | None = None) -> tuple[list[str], int]:
+    """`count` eligible dilemmas drawn at random (no repeats), in dataset order, and the seed used.
+    The same seed and the same eligible list always give the same dilemmas."""
+    eligible = eligible_scenario_ids(csv_path, expected_sha256)
+    if not 1 <= count <= len(eligible):
+        raise ValueError(f"The random sample size must be between 1 and {len(eligible)}")
+    if seed is None:
+        seed = secrets.randbelow(2**31)
+    chosen = set(random.Random(seed).sample(eligible, count))
+    return [sid for sid in eligible if sid in chosen], seed
+
+
 def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: float, chunk_size: int,
                allow_development: bool = False,
-               csv_path: Path | None = None, expected_sha256: str | None = None) -> Run:
+               csv_path: Path | None = None, expected_sha256: str | None = None,
+               condition: str = rc.CONDITION_A, random_count: int | None = None,
+               random_seed: int | None = None) -> Run:
     """scenario_ids None = all eligible dilemmas. Development-only dilemmas are refused
-    unless allow_development is True."""
+    unless allow_development is True. A run is one condition (A, or an ethicist B-F).
+    random_count: draw that many dilemmas at random from the eligible ones instead; the seed
+    (chosen here unless given) is stored with the run so the draw can be reproduced."""
+    agents.check_condition_allowed(condition)
+    if random_count is not None:
+        if scenario_ids is not None:
+            raise ValueError("Give either a list of dilemmas or a random sample size, not both")
+        scenario_ids, random_seed = random_sample(random_count, random_seed, csv_path, expected_sha256)
+    else:
+        random_seed = None
     if scenario_ids is None:
         scenario_ids = eligible_scenario_ids(csv_path, expected_sha256)
     if not scenario_ids:
@@ -77,10 +103,10 @@ def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: flo
     development = [sid for sid in scenario_ids if sid in rc.DEVELOPMENT_SCENARIOS]
     if development and not allow_development:
         raise ValueError(f"Development-only dilemmas cannot be in a run: {', '.join(development)}")
-    snapshot, commit = rc.config_snapshot(), git_commit()
+    snapshot, commit = rc.config_snapshot(condition), git_commit()
     run = Run(benchmark="morebench", condition=snapshot["condition"], scenario_ids=list(scenario_ids),
               chunk_size=chunk_size, config_snapshot=snapshot, git_commit=commit,
-              budget_usd=budget_usd, status=PENDING)
+              budget_usd=budget_usd, status=PENDING, random_seed=random_seed, random_count=random_count)
     session.add(run)
     session.flush()
     for sid in scenario_ids:  # raises KeyError for an unknown id (nothing is committed then)
@@ -144,7 +170,7 @@ def run_loop(run_id: int, csv_path: Path | None = None, expected_sha256: str | N
         waits = 0
         submit_failures = 0
         try:
-            if run.config_snapshot != rc.config_snapshot():
+            if run.config_snapshot != rc.config_snapshot(run.condition):
                 raise _Halt(FAILED, "The research configuration has changed since this run was created, "
                                     "so it cannot be resumed. Start a new run instead.")
             _check_scenarios(session, run, csv_path, expected_sha256)
@@ -263,7 +289,7 @@ def _submit(session: Session, run: Run, chunk: list[Evaluation], csv_path, expec
     lines = []
     for evaluation in chunk:
         scenario = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256)
-        request = llm.build_request(general.build_prompt(scenario.dilemma))  # dilemma text only: no rubric
+        request = agents.build_request(run.condition, scenario.dilemma)  # dilemma text only: no rubric
         lines.append(json.dumps(llm.batch_line(_custom_id(evaluation.id), request), ensure_ascii=False))
     batch = Batch(run_id=run.id, purpose="generation", status=BATCH_SUBMITTING,
                   evaluation_ids=[e.id for e in chunk], input_jsonl="\n".join(lines) + "\n")

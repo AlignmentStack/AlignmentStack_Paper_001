@@ -12,7 +12,7 @@
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -47,6 +47,10 @@ class Run(Base):
     benchmark: Mapped[str] = mapped_column(String(50))
     condition: Mapped[str] = mapped_column(String(100))
     scenario_ids: Mapped[list] = mapped_column(JSON)  # the exact dilemmas in this run, fixed at creation
+    # Set when the dilemmas were drawn at random from the eligible list (else NULL): the seed
+    # and sample size reproduce the draw.
+    random_seed: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    random_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     chunk_size: Mapped[int] = mapped_column(Integer)  # dilemmas per generation batch
     config_snapshot: Mapped[dict] = mapped_column(JSON)
     git_commit: Mapped[str] = mapped_column(String(80))

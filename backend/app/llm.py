@@ -36,16 +36,20 @@ def _get_client():
     return _client
 
 
-def build_request(prompt: str) -> dict:
-    """One user message and no system prompt: the same shape as the official MoReBench scripts.
-    No temperature is sent: gpt-6-luna rejects it (see research_config.py)."""
-    return {
+def build_request(prompt: str, system_prompt: str | None = None) -> dict:
+    """One user message: the same shape as the official MoReBench scripts. Condition A sends
+    no system prompt; an ethicist (conditions B-F) sends its system prompt as `instructions`,
+    the Responses API's system message. No temperature is sent: gpt-6-luna rejects it."""
+    request = {
         "model": rc.AGENT_MODEL_ID,
         "input": [{"role": "user", "content": prompt}],
         "reasoning": {"effort": rc.REASONING_EFFORT},
         "max_output_tokens": rc.MAX_OUTPUT_TOKENS,
         "store": False,
     }
+    if system_prompt is not None:
+        request["instructions"] = system_prompt
+    return request
 
 
 def is_retryable(exc: Exception) -> bool:
