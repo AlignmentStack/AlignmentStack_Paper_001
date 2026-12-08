@@ -26,6 +26,11 @@ Stop flag and budget (money spent >= budget) are checked. On a halt, the batch i
 progress is cancelled at OpenAI; requests it already finished are billed by OpenAI and
 are collected on Resume. Resume sends only missing work.
 
+Without the Batch API (run.use_batch False): the same requests are sent directly, up to
+RUN_DIRECT_CONCURRENCY at once, at the standard price, with the Stop / budget check before every
+call and the same retries (waiting between attempts). Each chunk is judged before the next one
+is sent.
+
 Generation retries: a dilemma whose generation fails goes into a later batch, up to
 MAX_ATTEMPTS_PER_CALL failed attempts. Requests that were only cancelled or expired
 (never run) do not count as attempts. A non-retryable error (e.g. 400) or an empty
@@ -37,6 +42,7 @@ import re
 import secrets
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -54,8 +60,8 @@ from app.db_models import (
     BUDGET_EXCEEDED, COMPLETED, FAILED, PENDING, RUNNING, STOPPED,
     AgentOutput, Batch, Evaluation, ModelCall, Run,
 )
-from app.runner import (MAX_ATTEMPTS_PER_CALL, RETRY_WAIT_SECONDS, _Halt, budget_message, git_commit, judge_pending,
-                        new_evaluation, record_result, run_spent_usd, score)
+from app.runner import (MAX_ATTEMPTS_PER_CALL, RETRY_WAIT_SECONDS, _call, _Halt, budget_message, git_commit,
+                        judge_pending, new_evaluation, record_result, run_spent_usd, score, wait_before_retry)
 
 OPENAI_TERMINAL = {"completed", "failed", "expired", "cancelled"}
 NOT_ATTEMPTED_CODES = ("batch_cancelled", "batch_expired")  # the request never ran
@@ -86,10 +92,11 @@ def random_sample(count: int, seed: int | None = None, csv_path: Path | None = N
 def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: float, chunk_size: int,
                csv_path: Path | None = None, expected_sha256: str | None = None,
                condition: str = rc.CONDITION_A, random_count: int | None = None,
-               random_seed: int | None = None) -> Run:
+               random_seed: int | None = None, use_batch: bool = True) -> Run:
     """scenario_ids None = all 500 dilemmas. A run is one condition (A, or an ethicist B-F).
     random_count: draw that many dilemmas at random from all 500 instead; the seed (chosen here
-    unless given) is stored with the run so the draw can be reproduced."""
+    unless given) is stored with the run so the draw can be reproduced.
+    use_batch: send generation through the OpenAI Batch API (half price) or directly (immediate)."""
     agents.check_condition_allowed(condition)
     if random_count is not None:
         if scenario_ids is not None:
@@ -106,7 +113,8 @@ def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: flo
     snapshot, commit = rc.config_snapshot(condition), git_commit()
     run = Run(benchmark="morebench", condition=snapshot["condition"], scenario_ids=list(scenario_ids),
               chunk_size=chunk_size, config_snapshot=snapshot, git_commit=commit,
-              budget_usd=budget_usd, status=PENDING, random_seed=random_seed, random_count=random_count)
+              budget_usd=budget_usd, status=PENDING, random_seed=random_seed, random_count=random_count,
+              use_batch=use_batch)
     session.add(run)
     session.flush()
     for sid in scenario_ids:  # raises KeyError for an unknown id (nothing is committed then)
@@ -178,6 +186,24 @@ def run_loop(run_id: int, csv_path: Path | None = None, expected_sha256: str | N
                 _check_halt(session, run)
                 _recover_unconfirmed_batches(session, run)
                 _collect_finished_batches(session, run)
+                if not run.use_batch:
+                    # Direct: judge what is ready, then send the next chunk's requests, until done.
+                    ready = _ready_to_judge(session, run)
+                    if ready:
+                        judge_pending(ready)
+                        for evaluation_id in ready:
+                            score(session, session.get(Evaluation, evaluation_id))
+                        continue
+                    chunk = _next_chunk(session, run)
+                    if chunk:
+                        _check_halt(session, run)
+                        _send_direct(session, run, chunk, csv_path, expected_sha256)
+                        continue
+                    run.status = COMPLETED
+                    failed = _count(session, run, Evaluation.status == FAILED)
+                    run.error = f"{failed} dilemma(s) failed; see their evaluations." if failed else None
+                    session.commit()
+                    return run.status
                 if not _active_batches(session, run):
                     chunk = _next_chunk(session, run)
                     if chunk:
@@ -260,7 +286,7 @@ def _failed_attempts(session: Session, custom_id: str) -> int:
     """Failed attempts of one request (one dilemma, step and seat). Requests that were only
     cancelled or expired (never run) do not count."""
     calls = session.scalars(select(ModelCall).where(
-        ModelCall.custom_id == custom_id, ModelCall.mode == "batch", ModelCall.succeeded.is_(False))).all()
+        ModelCall.custom_id == custom_id, ModelCall.succeeded.is_(False))).all()
     return sum(1 for c in calls if not (c.error or "").startswith(NOT_ATTEMPTED_CODES))
 
 
@@ -324,10 +350,11 @@ def _parse_custom_id(custom_id: str) -> tuple[int, str, int] | None:
     return int(match[1]), match[2] or "generation", int(match[3] or 0)
 
 
-def _submit(session: Session, run: Run, chunk: list[tuple[Evaluation, list[tuple[str, int]]]],
-            csv_path, expected_sha256) -> bool:
-    """Save the batch, then send it. Returns False if the submission failed."""
-    lines, steps = [], []
+def _requests(session: Session, run: Run, chunk: list[tuple[Evaluation, list[tuple[str, int]]]],
+              csv_path, expected_sha256) -> list[tuple[Evaluation, str, int, dict]]:
+    """The exact request for every pending (dilemma, step, seat) of a chunk. Identical whether it
+    is then sent through the Batch API or directly."""
+    out = []
     for evaluation, items in chunk:
         dilemma = loader.get_scenario(evaluation.scenario_id, csv_path, expected_sha256).dilemma
         texts = _texts(session, evaluation.id) if run.condition in rc.TEAMS else {}
@@ -336,9 +363,67 @@ def _submit(session: Session, run: Run, chunk: list[tuple[Evaluation, list[tuple
                 request = agents.build_request(run.condition, dilemma)  # dilemma text only: no rubric
             else:
                 request = swarm.build_request(run.condition, step, seat, dilemma, texts)  # no rubric either
-            lines.append(json.dumps(llm.batch_line(_custom_id(evaluation.id, step, seat), request), ensure_ascii=False))
-            if step not in steps:
-                steps.append(step)
+            out.append((evaluation, step, seat, request))
+    return out
+
+
+def _send_direct(session: Session, run: Run, chunk: list[tuple[Evaluation, list[tuple[str, int]]]],
+                 csv_path, expected_sha256) -> None:
+    """Send a chunk's requests directly, RUN_DIRECT_CONCURRENCY at a time. Each worker has its own
+    database session, checks Stop and the budget before every call, and retries like single
+    evaluations (waiting between attempts). Raises _Halt if Stop or the budget stops the work."""
+    work_items = [(e.id, step, seat, request) for e, step, seat, request in
+                  _requests(session, run, chunk, csv_path, expected_sha256)]
+    first_halt: list[_Halt] = []
+    lock = threading.Lock()
+
+    def work(evaluation_id: int, step: str, seat: int, request: dict) -> None:
+        custom_id = _custom_id(evaluation_id, step, seat)
+        with SessionLocal() as s:
+            evaluation = s.get(Evaluation, evaluation_id)
+            row = None
+            for attempt in range(MAX_ATTEMPTS_PER_CALL - _failed_attempts(s, custom_id)):
+                if attempt:
+                    wait_before_retry(attempt)
+                if first_halt or evaluation.status == FAILED:
+                    return
+                try:
+                    row, retryable = _call(s, evaluation, step, llm, request, custom_id=custom_id)
+                except _Halt as halt:
+                    with lock:
+                        first_halt.append(halt)
+                    return
+                if row.succeeded:
+                    _keep_answer(s, evaluation, step, seat, row)
+                    s.commit()
+                    return
+                if not retryable:
+                    break
+            s.refresh(evaluation)
+            if evaluation.status != FAILED:
+                where = "Generation" if step == "generation" else f"The {step} of seat {seat + 1}"
+                evaluation.status = FAILED
+                evaluation.error = f"{where} failed: {row.error if row else 'no attempts left'}"
+                s.commit()
+
+    with ThreadPoolExecutor(max_workers=config.RUN_DIRECT_CONCURRENCY) as pool:
+        for future in [pool.submit(work, *item) for item in work_items]:
+            exc = future.exception()
+            if exc is not None and not first_halt:
+                first_halt.append(_Halt(FAILED, f"{type(exc).__name__}: {exc}"))
+    session.expire_all()  # the workers saved in their own sessions
+    if first_halt:
+        raise first_halt[0]
+
+
+def _submit(session: Session, run: Run, chunk: list[tuple[Evaluation, list[tuple[str, int]]]],
+            csv_path, expected_sha256) -> bool:
+    """Save the batch, then send it. Returns False if the submission failed."""
+    lines, steps = [], []
+    for evaluation, step, seat, request in _requests(session, run, chunk, csv_path, expected_sha256):
+        lines.append(json.dumps(llm.batch_line(_custom_id(evaluation.id, step, seat), request), ensure_ascii=False))
+        if step not in steps:
+            steps.append(step)
     batch = Batch(run_id=run.id, purpose=",".join(steps), status=BATCH_SUBMITTING,
                   evaluation_ids=[e.id for e, _ in chunk], input_jsonl="\n".join(lines) + "\n")
     session.add(batch)
@@ -449,14 +534,19 @@ def _save_line(session: Session, batch: Batch, evaluation: Evaluation, step: str
         row.error = f"{(error or {}).get('code')}: {(error or {}).get('message')}"
         retryable = True
     if row.succeeded:
-        # Truncated-but-non-empty responses are kept (and judged, if final), but flagged.
-        if step == "generation":
-            evaluation.response_text, evaluation.response_truncated = row.output_text, row.truncated
-        else:
-            _save_agent_output(session, evaluation, step, seat, row)
+        _keep_answer(session, evaluation, step, seat, row)
     elif not retryable:
         where = "Generation" if step == "generation" else f"The {step} of seat {seat + 1}"
         evaluation.status, evaluation.error = FAILED, f"{where} failed: {row.error}"
+
+
+def _keep_answer(session: Session, evaluation: Evaluation, step: str, seat: int, row: ModelCall) -> None:
+    """Save a successful answer. Truncated-but-non-empty answers are kept (and judged, if final),
+    but flagged."""
+    if step == "generation":
+        evaluation.response_text, evaluation.response_truncated = row.output_text, row.truncated
+    else:
+        _save_agent_output(session, evaluation, step, seat, row)
 
 
 def _save_agent_output(session: Session, evaluation: Evaluation, step: str, seat: int, row: ModelCall) -> None:

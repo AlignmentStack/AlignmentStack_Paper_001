@@ -18,9 +18,10 @@ official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIME
 - **Judge:** `openai/gpt-oss-120b` through OpenRouter (the judge MoReBench validated, official settings), temperature 1,
   reasoning effort `high`, max 10,500 output tokens, 5 calls at once.
 - **Single evaluation:** one dilemma, every call sent directly.
-- **Run:** many dilemmas (all 500, a random draw, or a list of IDs). Answers are generated through the
+- **Run:** many dilemmas (all 500, a random draw, or a list of IDs). By default answers are generated through the
   OpenAI Batch API (half price) in chunks of 50, and each chunk is judged in real time as soon as its
-  answers arrive. Runs survive a backend restart.
+  answers arrive. Runs survive a backend restart. A run can instead send its requests directly (full
+  price, results right away) by unticking "Use the OpenAI Batch API".
 
 See `backend/app/research_config.py`.
 

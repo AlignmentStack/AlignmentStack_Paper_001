@@ -13,6 +13,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -51,7 +52,10 @@ class Run(Base):
     # and sample size reproduce the draw.
     random_seed: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     random_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    chunk_size: Mapped[int] = mapped_column(Integer)  # dilemmas per generation batch
+    chunk_size: Mapped[int] = mapped_column(Integer)  # dilemmas per generation batch (or per direct round)
+    # True: generation goes through the OpenAI Batch API (half price, up to 24 h). False: each request
+    # is sent directly (standard price, immediate). The requests are identical either way.
+    use_batch: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     config_snapshot: Mapped[dict] = mapped_column(JSON)
     git_commit: Mapped[str] = mapped_column(String(80))
 

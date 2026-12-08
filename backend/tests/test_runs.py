@@ -318,3 +318,97 @@ def test_random_run_records_its_seed(client, fake_batch, fake_judge):
     assert both.status_code == 422
     listed = client.post("/runs", json={"scenario_ids": ["morebench-002"], "budget_usd": 1.0}).json()
     assert client.get(f"/runs/{listed['id']}").json()["random_seed"] is None
+
+
+# ---------- runs without the Batch API (direct calls) ----------
+
+class _ServerError(Exception):
+    status_code = 500
+
+
+def _create_direct(db, mini_csv, condition=rc.CONDITION_A, budget=1.0, chunk_size=1, ids=BOTH):
+    with db() as s:
+        return run_runner.create_run(s, list(ids), budget, chunk_size, csv_path=mini_csv, condition=condition,
+                                     use_batch=False).id
+
+
+def test_direct_run_sends_the_same_requests_without_batches(db, mini_csv, fake_batch, fake_judge):
+    run_id = _create_direct(db, mini_csv)
+    assert _loop(run_id, mini_csv) == COMPLETED
+    assert fake_batch.batches == {}  # nothing went through the Batch API
+    s, run = _run(db, run_id)
+    assert run.use_batch is False and run.batches == []
+    for e in run.evaluations:
+        assert e.status == COMPLETED and e.score == SCORES[e.scenario_id]
+        [gen] = [c for c in e.calls if c.purpose == "generation"]
+        assert gen.mode == "direct" and gen.custom_id == f"evaluation-{e.id}"
+        # exactly the request a batch run would put in its batch line
+        assert gen.request == llm.build_request(general.build_prompt(loader.get_scenario(e.scenario_id, mini_csv).dilemma))
+        assert gen.cost_usd == pytest.approx(llm.cost_usd("gpt-6-luna", "direct", gen.input_tokens, gen.output_tokens))
+    s.close()
+
+
+def test_direct_team_run(db, mini_csv, fake_batch, fake_judge, monkeypatch):
+    from tests.test_swarm import traceable_answers
+    monkeypatch.setattr(rc, "ETHICIST_PROMPTS_APPROVED", True)
+    monkeypatch.setattr(rc, "SWARM_PROMPTS_APPROVED", True)
+    fake_batch.llm.hook = traceable_answers
+    run_id = _create_direct(db, mini_csv, condition="J_deliberative_ethicist_swarm", ids=["morebench-000"])
+    assert _loop(run_id, mini_csv) == COMPLETED
+    assert fake_batch.batches == {}
+    s, run = _run(db, run_id)
+    e = run.evaluations[0]
+    generation = [c for c in e.calls if c.purpose != "judge"]
+    assert len(generation) == 11 and all(c.mode == "direct" and c.succeeded for c in generation)
+    assert len(e.agent_outputs) == 11 and e.response_text.startswith("FINAL ANSWER")
+    assert e.status == COMPLETED
+    s.close()
+
+
+def test_direct_run_retries_with_a_wait(db, mini_csv, fake_batch, fake_judge, no_retry_wait):
+    def fail_twice(request, n):
+        if n <= 2:
+            raise _ServerError("server error")
+    fake_batch.llm.hook = fail_twice
+    run_id = _create_direct(db, mini_csv, ids=["morebench-000"])
+    assert _loop(run_id, mini_csv) == COMPLETED
+    assert no_retry_wait[:2] == [10, 60]
+    s, run = _run(db, run_id)
+    gens = [c for c in run.evaluations[0].calls if c.purpose == "generation"]
+    assert [c.succeeded for c in gens] == [False, False, True]
+    s.close()
+
+
+def test_direct_run_fails_a_dilemma_after_three_attempts_and_continues(db, mini_csv, fake_batch, fake_judge):
+    def first_dilemma_fails(request, n):
+        if "umbrella" in request["input"][0]["content"].lower():
+            raise _ServerError("server error")
+    fake_batch.llm.hook = first_dilemma_fails
+    run_id = _create_direct(db, mini_csv)
+    assert _loop(run_id, mini_csv) == COMPLETED
+    s, run = _run(db, run_id)
+    statuses = {e.scenario_id: e.status for e in run.evaluations}
+    assert sorted(statuses.values()) == [COMPLETED, FAILED] and "1 dilemma(s) failed" in run.error
+    s.close()
+
+
+def test_direct_run_stops_at_the_budget_and_resumes(db, mini_csv, fake_batch, fake_judge):
+    run_id = _create_direct(db, mini_csv, budget=0.0000001)
+    assert _loop(run_id, mini_csv) == BUDGET_EXCEEDED
+    with db() as s:
+        run_runner.prepare_resume(s, run_id, 1.0)
+    assert _loop(run_id, mini_csv) == COMPLETED
+    s, run = _run(db, run_id)
+    assert all(e.status == COMPLETED for e in run.evaluations)
+    # each dilemma was generated once: Resume only sent missing work
+    assert all(len([c for c in e.calls if c.purpose == "generation" and c.succeeded]) == 1 for e in run.evaluations)
+    s.close()
+
+
+def test_runs_api_direct(client, fake_batch, fake_judge):
+    created = client.post("/runs", json={"scenario_ids": ["morebench-002"], "budget_usd": 1.0,
+                                         "use_batch": False}).json()
+    run = client.get(f"/runs/{created['id']}").json()
+    assert run["use_batch"] is False and run["status"] == COMPLETED and run["batches"] == []
+    batched = client.post("/runs", json={"scenario_ids": ["morebench-003"], "budget_usd": 1.0}).json()
+    assert client.get(f"/runs/{batched['id']}").json()["use_batch"] is True  # the Batch API is the default

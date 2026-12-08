@@ -68,6 +68,7 @@ class CreateRun(BaseModel):
     chunk_size: int = Field(default=50, ge=1, le=500)
     condition: str = rc.CONDITION_A
     random_count: int | None = Field(default=None, ge=1)  # draw this many dilemmas at random from all 500
+    use_batch: bool = True  # False: send generation directly (standard price, no waiting)
 
 
 class CallOut(BaseModel):
@@ -177,6 +178,7 @@ class RunSummary(BaseModel):
     spent_usd: float
     random_seed: int | None  # set when the dilemmas were drawn at random
     random_count: int | None
+    use_batch: bool
 
 
 class RunDetail(RunSummary):
@@ -416,7 +418,7 @@ def _run_summary(session, run: Run) -> RunSummary:
         n_dilemmas=len(run.scenario_ids),
         n_completed=sum(e.status == COMPLETED for e in run.evaluations),
         budget_usd=run.budget_usd, spent_usd=runner.run_spent_usd(session, run.id),
-        random_seed=run.random_seed, random_count=run.random_count,
+        random_seed=run.random_seed, random_count=run.random_count, use_batch=run.use_batch,
     )
 
 
@@ -426,7 +428,7 @@ def create_run(body: CreateRun):
         try:
             run = run_runner.create_run(session, body.scenario_ids, body.budget_usd, body.chunk_size,
                                         condition=body.condition,
-                                        random_count=body.random_count)
+                                        random_count=body.random_count, use_batch=body.use_batch)
         except KeyError as exc:
             raise HTTPException(404, f"Scenario not found: {exc}")
         except ValueError as exc:

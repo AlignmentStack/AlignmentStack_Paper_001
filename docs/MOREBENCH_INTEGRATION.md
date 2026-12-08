@@ -139,6 +139,12 @@ for each response, and the length-corrected MoReBench-Hard score will still be r
 
 ## Runs and the OpenAI Batch API (Phase 2)
 
+A run can also be started **without the Batch API** ("Use the OpenAI Batch API" unticked): the same
+requests are then sent directly, up to 5 at a time, at the standard price (twice the batch price),
+with results right away. Each chunk is judged before the next is sent; Stop, budget, retries and
+Resume work as for single evaluations. The choice is stored on the run (`runs.use_batch`) and on every
+model call (`mode`); it is not part of the research settings, because the requests are identical.
+
 - A run has a fixed list of dilemmas, a budget, a chunk size (default 50) and a frozen config snapshot.
   Each dilemma is an ordinary evaluation linked to the run.
 - For each chunk, one OpenAI batch generates the answers (`/v1/responses`, 24-hour window, half the

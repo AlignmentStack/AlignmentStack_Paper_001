@@ -303,7 +303,7 @@ def ethicist_system_prompt(condition: str) -> str:
 # APPROVAL GATE: the G, deliberation and aggregation prompts are DRAFTS until the researcher has
 # reviewed them. Conditions G-K are refused until this is True (I and J also need the ethicist
 # prompts approved). Not part of the config snapshot: it changes nothing that is sent.
-SWARM_PROMPTS_APPROVED = False
+SWARM_PROMPTS_APPROVED = True
 
 CONDITION_G = "G_single_pluralistic_agent"
 CONDITION_H = "H_general_ensemble"

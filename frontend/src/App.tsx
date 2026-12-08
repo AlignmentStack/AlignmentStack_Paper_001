@@ -242,6 +242,7 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
   const [mode, setMode] = useState<"random" | "all" | "ids">("random");
   const [randomCount, setRandomCount] = useState("3");
   const [creating, setCreating] = useState(false);
+  const [useBatch, setUseBatch] = useState(true);
   const [customIds, setCustomIds] = useState("");
   const [budget, setBudget] = useState("5.00");
   const [chunkSize, setChunkSize] = useState("50");
@@ -255,12 +256,13 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
   const ids = customIds.split(/[\s,]+/).filter(Boolean);
   const nDilemmas = mode === "all" ? bench?.n_scenarios ?? 0 : mode === "random" ? Number(randomCount) : ids.length;
   const create = () => {
-    if (!window.confirm(`Start a ${condition} run of ${nDilemmas} dilemma(s) with a budget of $${budget}? ` +
+    if (!window.confirm(`Start a ${condition} run of ${nDilemmas} dilemma(s) with a budget of $${budget}, ` +
+      `${useBatch ? "through the Batch API (half price, can take hours)" : "with direct calls (full price, immediate)"}? ` +
       "This makes paid API calls.")) return;
     setCreating(true); // no double starts while the request is in flight
     return guard(async () => {
       const created = await api.createRun(mode === "ids" ? ids : null, Number(budget), Number(chunkSize),
-        condition, mode === "random" ? Number(randomCount) : null);
+        condition, mode === "random" ? Number(randomCount) : null, useBatch);
       setSelectedRun(created.id);
       await refresh();
     }).finally(() => setCreating(false));
@@ -301,7 +303,12 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
           Budget (USD) <input value={budget} onChange={(e) => setBudget(e.target.value)} size={8} />
         </label>
         <label>
-          Dilemmas per batch <input value={chunkSize} onChange={(e) => setChunkSize(e.target.value)} size={4} />
+          Dilemmas per {useBatch ? "batch" : "round"}{" "}
+          <input value={chunkSize} onChange={(e) => setChunkSize(e.target.value)} size={4} />
+        </label>
+        <label>
+          <input type="checkbox" checked={useBatch} onChange={(e) => setUseBatch(e.target.checked)} /> Use the OpenAI
+          Batch API (half price, can take up to 24 h; unticked: direct calls, full price, results right away)
         </label>
         <button onClick={create} disabled={creating || !(nDilemmas >= 1) || !isAllowed(bench, condition)}>
           Start run (paid API calls)
@@ -309,7 +316,7 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
       </div>
       <table>
         <thead>
-          <tr><th>Run</th><th>Created</th><th>Condition</th><th>Status</th><th>Scored</th><th>Spent / budget</th></tr>
+          <tr><th>Run</th><th>Created</th><th>Condition</th><th>Sent via</th><th>Status</th><th>Scored</th><th>Spent / budget</th></tr>
         </thead>
         <tbody>
           {runs.map((r) => (
@@ -317,6 +324,7 @@ function RunsSection({ bench, guard, onSelectEvaluation }: {
               <td>{r.id}</td>
               <td>{new Date(r.created_at).toLocaleString()}</td>
               <td>{r.condition}</td>
+              <td>{r.use_batch ? "batch" : "direct"}</td>
               <td className={`status-${r.status}`}>{r.status}</td>
               <td>{r.n_completed} / {r.n_dilemmas}</td>
               <td>{usd(r.spent_usd)} / ${r.budget_usd}</td>
@@ -361,7 +369,7 @@ function RunView({ id, guard, onChange, onSelectEvaluation }: {
 
   return (
     <div>
-      <h3>Run #{run.id} · {run.condition}</h3>
+      <h3>Run #{run.id} · {run.condition} · {run.use_batch ? "Batch API" : "direct calls"}</h3>
       {run.random_seed !== null && (
         <p className="muted">
           {run.random_count} dilemmas drawn at random from all 500 (seed {run.random_seed}):{" "}
@@ -372,7 +380,7 @@ function RunView({ id, guard, onChange, onSelectEvaluation }: {
         Status: <b className={`status-${run.status}`}>{run.status}</b>
         {run.stop_requested && ACTIVE.includes(run.status) && " (stop requested)"} · {run.n_dilemmas} dilemmas ·
         generated {run.n_generated} · judged {run.n_judged} · scored {run.n_completed} · failed {run.n_failed} · spent{" "}
-        {usd(run.spent_usd)} of ${run.budget_usd} · {run.chunk_size} per batch
+        {usd(run.spent_usd)} of ${run.budget_usd} · {run.chunk_size} per {run.use_batch ? "batch" : "round"}
       </p>
       {run.error && <div className="error">{run.error}</div>}
       <div className="row">

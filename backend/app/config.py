@@ -32,3 +32,5 @@ def openrouter_api_key() -> str:
 
 # How often a run checks on a waiting OpenAI batch (seconds). Not research-critical.
 RUN_POLL_SECONDS = float(os.getenv("RUN_POLL_SECONDS", "60"))
+# Runs without the Batch API: generation requests in flight at once (speed only; not a research setting).
+RUN_DIRECT_CONCURRENCY = int(os.getenv("RUN_DIRECT_CONCURRENCY", "5"))

@@ -189,7 +189,7 @@ def record_result(row: ModelCall, parsed: llm.ParsedResponse) -> bool:
 
 
 def _call(session: Session, evaluation: Evaluation, purpose: str, api: ModuleType, request: dict,
-          criterion: CriterionJudgement | None = None) -> tuple[ModelCall, bool]:
+          criterion: CriterionJudgement | None = None, custom_id: str | None = None) -> tuple[ModelCall, bool]:
     """One direct attempt: stop/budget check, send, record. `api` is llm (agent, OpenAI)
     or judge_llm (judge, OpenRouter). Returns (the saved row, whether another attempt could succeed)."""
     halt = halt_reason(session, evaluation)
@@ -199,7 +199,7 @@ def _call(session: Session, evaluation: Evaluation, purpose: str, api: ModuleTyp
         evaluation_id=evaluation.id, purpose=purpose,
         criterion_judgement_id=criterion.id if criterion else None,
         model=request["model"], api="openrouter" if api is judge_llm else "openai", mode="direct",
-        request=request,
+        request=request, custom_id=custom_id,
     )
     session.add(row)
     session.commit()

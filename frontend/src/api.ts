@@ -163,6 +163,7 @@ export interface RunSummary {
   spent_usd: number;
   random_seed: number | null; // set when the dilemmas were drawn at random
   random_count: number | null;
+  use_batch: boolean; // true: OpenAI Batch API (half price, up to 24 h); false: direct calls
 }
 
 export interface RunDetail extends RunSummary {
@@ -207,10 +208,10 @@ export const api = {
   run: (id: number) => request<RunDetail>(`/runs/${id}`),
   // scenario_ids null + random_count null = all 500; random_count = that many, drawn at random from all 500
   createRun: (scenario_ids: string[] | null, budget_usd: number, chunk_size: number,
-    condition: string, random_count: number | null) =>
+    condition: string, random_count: number | null, use_batch: boolean) =>
     request<RunSummary>("/runs", {
       method: "POST",
-      body: JSON.stringify({ scenario_ids, budget_usd, chunk_size, condition, random_count }),
+      body: JSON.stringify({ scenario_ids, budget_usd, chunk_size, condition, random_count, use_batch }),
     }),
   stopRun: (id: number) => request<{ stop_requested: boolean }>(`/runs/${id}/stop`, { method: "POST" }),
   resumeRun: (id: number, budget_usd: number | null) =>
