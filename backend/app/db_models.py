@@ -1,5 +1,6 @@
 """PostgreSQL tables.
 
+  experiments          (Phase 6) several runs, one per condition, on exactly the same dilemmas
   runs                 (Phase 2) many evaluations run together: a fixed list of dilemmas, one
                        budget, one frozen config snapshot; generation goes through the OpenAI Batch API
   batches              (Phase 2) one OpenAI Batch API job: its OpenAI ID, status, and the raw
@@ -38,6 +39,26 @@ BATCH_DONE = "done"                    # OpenAI finished (completed / failed / e
 BATCH_NOT_SUBMITTED = "not_submitted"  # submission failed and OpenAI has no such batch
 
 
+class Experiment(Base):
+    """One run per condition on exactly the same dilemmas, started together and stopped together.
+    With the Batch API the runs go at once; with direct calls they go one after another."""
+    __tablename__ = "experiments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    name: Mapped[str] = mapped_column(String(200))
+    scenario_ids: Mapped[list] = mapped_column(JSON)
+    conditions: Mapped[list] = mapped_column(JSON)  # in the order their runs go
+    budget_per_condition_usd: Mapped[float] = mapped_column(Float)
+    use_batch: Mapped[bool] = mapped_column(Boolean)
+    chunk_size: Mapped[int] = mapped_column(Integer)
+    random_seed: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    random_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stop_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    runs: Mapped[list["Run"]] = relationship(back_populates="experiment", order_by="Run.id")
+
+
 class Run(Base):
     __tablename__ = "runs"
 
@@ -63,8 +84,15 @@ class Run(Base):
     stop_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     budget_usd: Mapped[float] = mapped_column(Float)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Phase 6: the experiment this run belongs to, and for a re-judge run the run whose saved
+    # answers it judges again (no new answers are generated then).
+    experiment_id: Mapped[int | None] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"),
+                                                      nullable=True, index=True)
+    source_run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"),
+                                                      nullable=True, index=True)
 
     evaluations: Mapped[list["Evaluation"]] = relationship(back_populates="run", order_by="Evaluation.id")
+    experiment: Mapped[Experiment | None] = relationship(back_populates="runs")
     batches: Mapped[list["Batch"]] = relationship(back_populates="run", order_by="Batch.id")
 
 

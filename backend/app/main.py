@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app import research_config as rc
-from app import agents, run_runner, runner
+from app import agents, api_experiments, experiments, run_runner, runner
 from app.benchmarks.morebench import loader
 from app.database import SessionLocal
 from app.db_models import COMPLETED, FAILED, CriterionJudgement, Evaluation, ModelCall, Run
@@ -25,10 +25,13 @@ async def lifespan(_app: FastAPI):
     # Runs that were running when the server stopped: start them again. They reconnect to
     # their OpenAI batches (which keep running on OpenAI's side) and continue.
     run_runner.resume_interrupted_runs(start=lambda run_id: start_run(run_id))
+    # Experiments with direct calls run their conditions one after another: continue those too.
+    experiments.resume_interrupted_experiments(start=lambda eid: api_experiments.start_experiment(eid))
     yield
 
 
 app = FastAPI(title="AlignmentStack Paper 001 - Research Lab", lifespan=lifespan)
+app.include_router(api_experiments.router)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
 
 
@@ -179,6 +182,8 @@ class RunSummary(BaseModel):
     random_seed: int | None  # set when the dilemmas were drawn at random
     random_count: int | None
     use_batch: bool
+    experiment_id: int | None
+    source_run_id: int | None  # set for a re-judge run
 
 
 class RunDetail(RunSummary):
@@ -419,6 +424,7 @@ def _run_summary(session, run: Run) -> RunSummary:
         n_completed=sum(e.status == COMPLETED for e in run.evaluations),
         budget_usd=run.budget_usd, spent_usd=runner.run_spent_usd(session, run.id),
         random_seed=run.random_seed, random_count=run.random_count, use_batch=run.use_batch,
+        experiment_id=run.experiment_id, source_run_id=run.source_run_id,
     )
 
 

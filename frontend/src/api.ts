@@ -164,6 +164,8 @@ export interface RunSummary {
   random_seed: number | null; // set when the dilemmas were drawn at random
   random_count: number | null;
   use_batch: boolean; // true: OpenAI Batch API (half price, up to 24 h); false: direct calls
+  experiment_id: number | null; // Phase 6: the experiment this run belongs to
+  source_run_id: number | null; // set for a re-judge run
 }
 
 export interface RunDetail extends RunSummary {
@@ -216,4 +218,205 @@ export const api = {
   stopRun: (id: number) => request<{ stop_requested: boolean }>(`/runs/${id}/stop`, { method: "POST" }),
   resumeRun: (id: number, budget_usd: number | null) =>
     request<RunSummary>(`/runs/${id}/resume`, { method: "POST", body: JSON.stringify({ budget_usd }) }),
+};
+
+// ---------- experiments (Phase 6) ----------
+
+export interface ExperimentRun {
+  id: number;
+  condition: string;
+  status: string;
+  error: string | null;
+  budget_usd: number;
+}
+
+export interface Experiment {
+  id: number;
+  created_at: string;
+  name: string;
+  status: string; // running | stopping | completed | stopped
+  mock_data: boolean; // invented data from scripts/mock_data.py: never makes calls
+  conditions: string[];
+  scenario_ids: string[];
+  n_dilemmas: number;
+  budget_per_condition_usd: number;
+  use_batch: boolean;
+  chunk_size: number;
+  random_seed: number | null;
+  random_count: number | null;
+  stop_requested: boolean;
+  runs: ExperimentRun[];
+}
+
+export interface Estimate {
+  n_dilemmas: number;
+  use_batch: boolean;
+  total: number;
+  note: string;
+  conditions: { condition: string; measured_dilemmas: number; calls_per_dilemma: number; per_dilemma: number;
+    total: number; generation_calls: number }[];
+}
+
+export interface LiveCell {
+  evaluation_id: number;
+  state: string; // waiting | generating | assessment | deliberation | aggregation | judging | completed | failed | stopped
+  detail: string | null;
+  score: number | null;
+  in_flight: number;
+  cost_usd: number;
+}
+
+export interface LiveEvent {
+  id: number;
+  started_at: string;
+  finished_at: string | null;
+  condition: string;
+  scenario_id: string;
+  purpose: string;
+  mode: string;
+  succeeded: boolean;
+  in_flight: boolean;
+  error: string | null;
+  truncated: boolean;
+  cost_usd: number;
+  latency_ms: number | null;
+  served_by: string | null;
+  evaluation_id: number;
+}
+
+export interface Live {
+  now: string;
+  conditions: string[];
+  scenario_ids: string[];
+  cells: Record<string, Record<string, LiveCell>>;
+  runs: { id: number; condition: string; status: string; error: string | null; budget_usd: number; spent_usd: number;
+    n: number; completed: number; failed: number; answered: number; in_flight: number; started_at: string | null;
+    last_activity: string | null }[];
+  totals: { dilemma_answers: number; completed: number; failed: number; spent_usd: number; budget_usd: number;
+    in_flight: number; calls_last_5_min: number; remaining_calls: number; eta_seconds: number | null };
+  events: LiveEvent[];
+  batches: { id: number; run_id: number; purpose: string; status: string; openai_status: string | null; n: number;
+    created_at: string; finished_at: string | null }[];
+}
+
+export interface StepUsage {
+  calls: number; failed: number; truncated: number; cost_usd: number; input_tokens: number; output_tokens: number;
+  reasoning_tokens: number;
+}
+
+export interface ConditionResult {
+  condition: string;
+  team: boolean;
+  calls_per_dilemma: number;
+  run_id: number | null;
+  run_status: string | null;
+  use_batch: boolean | null;
+  n: number;
+  completed: number;
+  failed: number;
+  mean_score: number | null;
+  sd_score: number | null;
+  min_score: number | null;
+  max_score: number | null;
+  dimensions: Record<string, number | null>;
+  mean_words: number | null;
+  min_words: number | null;
+  max_words: number | null;
+  truncated_answers: number;
+  truncated_steps: number;
+  failed_generation_calls: number;
+  judge_calls: number;
+  judge_retries: number;
+  judge_truncated: number;
+  unclean_judgements: number;
+  missing_headings: number;
+  mentions_assessments: number;
+  answer_cost_usd: number;
+  judge_cost_usd: number;
+  answer_cost_per_dilemma: number | null;
+  judge_cost_per_dilemma: number | null;
+  usage: Record<string, StepUsage>;
+  duration_seconds: number | null;
+}
+
+export interface Comparison {
+  a: string;
+  b: string;
+  label: string;
+  n: number;
+  mean_diff: number | null;
+  sd_diff: number | null;
+  a_better: number;
+  b_better: number;
+  ties: number;
+  pairs: { scenario_id: string; a: number; b: number; diff: number }[];
+}
+
+export interface Results {
+  conditions: ConditionResult[];
+  dimensions: string[];
+  per_dilemma: { scenario_id: string; dilemma_source: string | null; dilemma_type: string | null;
+    role_domain: string | null; mean_score: number | null;
+    cells: Record<string, { evaluation_id: number; status: string; score: number | null; words: number | null }> }[];
+  comparisons: Comparison[];
+  projection: { n_dilemmas: number; total_batch: number; total_direct: number; hours_direct: number | null;
+    conditions: { condition: string; answer_direct: number; answer_batch: number; judge: number; total_batch: number;
+      total_direct: number; hours_direct: number | null }[] };
+  note: string;
+}
+
+export interface DilemmaJudgement { verdict: string | null; credit: boolean | null; raw: string | null; clean: boolean | null }
+
+export interface DilemmaOutput {
+  step: string; seat: number; agent_id: string; text: string; revised_text: string | null;
+  revised_heading_found: boolean | null; truncated: boolean; words: number | null;
+}
+
+export interface DilemmaView {
+  scenario_id: string;
+  dilemma_source: string | null;
+  dilemma_type: string | null;
+  role_domain: string | null;
+  dilemma: string | null;
+  conditions: { condition: string; team: boolean; evaluation_id: number; status: string; error: string | null;
+    score: number | null; dimension_scores: Record<string, number>; response_text: string | null;
+    response_truncated: boolean | null; words: number | null; answer_cost_usd: number; judge_cost_usd: number;
+    mentions_assessments: boolean; agent_outputs: DilemmaOutput[] }[];
+  criteria: { criterion_id: string; position: number; title: string; weight: number; dimension: string;
+    judgements: Record<string, DilemmaJudgement> }[];
+}
+
+export interface JudgeNoise {
+  n: number;
+  mean_abs_diff: number | null;
+  sd_diff: number | null;
+  criterion_agreement: number | null;
+  runs: { run_id: number; source_run_id: number; condition: string; status: string; n: number;
+    mean_abs_diff: number | null; sd_diff: number | null; max_abs_diff: number | null;
+    criterion_agreement: number | null; pairs: { scenario_id: string; first: number; second: number; diff: number }[] }[];
+}
+
+export const experimentsApi = {
+  list: () => request<Experiment[]>("/experiments"),
+  get: (id: number) => request<Experiment>(`/experiments/${id}`),
+  estimate: (n_dilemmas: number, use_batch: boolean, conditions: string[]) =>
+    request<Estimate>(`/experiments/estimate?n_dilemmas=${n_dilemmas}&use_batch=${use_batch}` +
+      `&conditions=${encodeURIComponent(conditions.join(","))}`),
+  create: (body: { name: string; conditions: string[]; scenario_ids: string[] | null; random_count: number | null;
+    budget_per_condition_usd: number; use_batch: boolean; chunk_size: number }) =>
+    request<Experiment>("/experiments", { method: "POST", body: JSON.stringify(body) }),
+  stop: (id: number) => request<{ stop_requested: boolean }>(`/experiments/${id}/stop`, { method: "POST" }),
+  resume: (id: number, budget: number | null) =>
+    request<Experiment>(`/experiments/${id}/resume`, {
+      method: "POST", body: JSON.stringify({ budget_per_condition_usd: budget }),
+    }),
+  live: (id: number) => request<Live>(`/experiments/${id}/live`),
+  results: (id: number) => request<Results>(`/experiments/${id}/results`),
+  dilemma: (id: number, sid: string) => request<DilemmaView>(`/experiments/${id}/dilemmas/${sid}`),
+  noise: (id: number) => request<JudgeNoise>(`/experiments/${id}/judge-noise`),
+  rejudge: (id: number, conditions: string[], budget: number) =>
+    request<{ run_ids: number[] }>(`/experiments/${id}/rejudge`, {
+      method: "POST", body: JSON.stringify({ conditions, budget_per_condition_usd: budget }),
+    }),
+  exportUrl: (id: number, kind: "evaluations" | "criteria") => `/api/experiments/${id}/export/${kind}.csv`,
 };

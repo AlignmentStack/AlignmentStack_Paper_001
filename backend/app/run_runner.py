@@ -92,7 +92,7 @@ def random_sample(count: int, seed: int | None = None, csv_path: Path | None = N
 def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: float, chunk_size: int,
                csv_path: Path | None = None, expected_sha256: str | None = None,
                condition: str = rc.CONDITION_A, random_count: int | None = None,
-               random_seed: int | None = None, use_batch: bool = True) -> Run:
+               random_seed: int | None = None, use_batch: bool = True, experiment_id: int | None = None) -> Run:
     """scenario_ids None = all 500 dilemmas. A run is one condition (A, or an ethicist B-F).
     random_count: draw that many dilemmas at random from all 500 instead; the seed (chosen here
     unless given) is stored with the run so the draw can be reproduced.
@@ -114,11 +114,43 @@ def create_run(session: Session, scenario_ids: list[str] | None, budget_usd: flo
     run = Run(benchmark="morebench", condition=snapshot["condition"], scenario_ids=list(scenario_ids),
               chunk_size=chunk_size, config_snapshot=snapshot, git_commit=commit,
               budget_usd=budget_usd, status=PENDING, random_seed=random_seed, random_count=random_count,
-              use_batch=use_batch)
+              use_batch=use_batch, experiment_id=experiment_id)
     session.add(run)
     session.flush()
     for sid in scenario_ids:  # raises KeyError for an unknown id (nothing is committed then)
         new_evaluation(session, sid, budget_usd, snapshot, commit, csv_path, expected_sha256, run_id=run.id)
+    session.commit()
+    return run
+
+
+def is_mock(snapshot: dict) -> bool:
+    """Mock data (scripts/mock_data.py) is marked in its config snapshot. It never makes calls."""
+    return bool(snapshot.get("mock_data"))
+
+
+def create_rejudge_run(session: Session, source_run_id: int, budget_usd: float,
+                       csv_path: Path | None = None, expected_sha256: str | None = None) -> Run:
+    """A run that judges every saved final answer of another run again, with the CURRENT judge
+    settings. No answer is generated again: each answer is copied (source_evaluation_id), so the
+    two scores of the same answer show how much the judge alone varies."""
+    source = session.get(Run, source_run_id)
+    if source is None:
+        raise KeyError(source_run_id)
+    if is_mock(source.config_snapshot):
+        raise ValueError("This is mock data: it cannot be judged by the real judge")
+    answered = [e for e in source.evaluations if e.response_text is not None and e.status == COMPLETED]
+    if not answered:
+        raise ValueError("That run has no judged answers to judge again")
+    snapshot, commit = rc.config_snapshot(source.condition), git_commit()
+    run = Run(benchmark="morebench", condition=source.condition, scenario_ids=[e.scenario_id for e in answered],
+              chunk_size=len(answered), config_snapshot=snapshot, git_commit=commit, budget_usd=budget_usd,
+              status=PENDING, use_batch=False, source_run_id=source.id)
+    session.add(run)
+    session.flush()
+    for e in answered:
+        new_evaluation(session, e.scenario_id, budget_usd, snapshot, commit, csv_path, expected_sha256, run_id=run.id,
+                       source_evaluation_id=e.id, response_text=e.response_text,
+                       response_truncated=e.response_truncated)
     session.commit()
     return run
 
@@ -148,9 +180,12 @@ def start_in_background(run_id: int) -> None:
 
 def resume_interrupted_runs(start=start_in_background) -> list[int]:
     """At server start-up: every run still marked 'running' lost its thread in the restart.
-    Start it again; it reconnects to its OpenAI batches and continues."""
+    Start it again; it reconnects to its OpenAI batches and continues. Runs of experiments that
+    use direct calls are left to their experiment, which runs its conditions one after another;
+    mock data is never started."""
     with SessionLocal() as session:
-        ids = session.scalars(select(Run.id).where(Run.status == RUNNING)).all()
+        ids = [r.id for r in session.scalars(select(Run).where(Run.status == RUNNING)).all()
+               if not is_mock(r.config_snapshot) and not (r.experiment and not r.experiment.use_batch)]
         if ids:
             session.execute(update(Run).where(Run.id.in_(ids)).values(status=PENDING))
             session.commit()
@@ -178,6 +213,8 @@ def run_loop(run_id: int, csv_path: Path | None = None, expected_sha256: str | N
         waits = 0
         submit_failures = 0
         try:
+            if is_mock(run.config_snapshot):
+                raise _Halt(FAILED, "This is mock data: it never makes API calls.")
             if run.config_snapshot != rc.config_snapshot(run.condition):
                 raise _Halt(FAILED, "The research configuration has changed since this run was created, "
                                     "so it cannot be resumed. Start a new run instead.")

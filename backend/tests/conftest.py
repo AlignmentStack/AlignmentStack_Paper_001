@@ -272,5 +272,5 @@ def db():
         subprocess.run([alembic, "upgrade", "head"], cwd=BACKEND, env=env, check=True, capture_output=True)
         _migrated = True
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE runs, batches, evaluations, criterion_judgements, model_calls RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE experiments, runs, batches, evaluations, criterion_judgements, model_calls RESTART IDENTITY CASCADE"))
     yield SessionLocal

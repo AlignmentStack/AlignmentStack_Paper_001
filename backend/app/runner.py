@@ -119,6 +119,8 @@ def create_rejudge(session: Session, source_id: int, budget_usd: float,
         raise KeyError(source_id)
     if source.response_text is None:
         raise ValueError("That evaluation has no response to judge")
+    if source.config_snapshot.get("mock_data"):
+        raise ValueError("This is mock data: it cannot be judged by the real judge")
     evaluation = new_evaluation(
         session, source.scenario_id, budget_usd, rc.config_snapshot(source.condition), git_commit(),
         csv_path, expected_sha256, source_evaluation_id=source.id, response_text=source.response_text,

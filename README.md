@@ -3,8 +3,8 @@
 **Evaluating Pluralistic Multi-Agent Moral Reasoning in Large Language Models**
 
 Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
-ethicist agents) and 4 (pluralistic agent and agent teams) are implemented.** The Phase 4 prompts are
-drafts awaiting the researcher's approval; until then conditions G-K refuse to run. MORU is not used.
+ethicist agents), 4 (pluralistic agent and agent teams) and 6 (experiments and the results dashboard)
+are implemented.** Next: the 10-dilemma pilot across A-K, on a fresh database. MORU is not used.
 
 An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
 official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIMENTAL_CONDITIONS.md`):
@@ -22,6 +22,15 @@ official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIME
   OpenAI Batch API (half price) in chunks of 50, and each chunk is judged in real time as soon as its
   answers arrive. Runs survive a backend restart. A run can instead send its requests directly (full
   price, results right away) by unticking "Use the OpenAI Batch API".
+- **Experiment (Phase 6):** one run per condition on exactly the same dilemmas, started and stopped
+  together (direct calls: the conditions go one after another). Its pages show live progress, results
+  charts (scores, paired differences for the planned comparisons, rubric dimensions, lengths, costs,
+  quality checks, projection for 500 dilemmas), one dilemma across all conditions (rubric criterion by
+  criterion, every team step, what each deliberating seat changed), judge noise (re-judging the same
+  answers) and CSV exports for the analysis.
+- **Mock data:** `.venv/bin/python scripts/mock_data.py seed | simulate | clear` fills the database with
+  INVENTED experiments to show the dashboard. Mock rows are marked, never make API calls and are
+  ignored by cost estimates. Wipe the database before the real pilot.
 
 See `backend/app/research_config.py`.
 
@@ -83,10 +92,14 @@ cd frontend && npm run build                         # type-check + build
 | `backend/app/llm.py` | Agent model: OpenAI Responses API calls and Batch API, response parsing, cost |
 | `backend/app/judge_llm.py` | Judge model: gpt-oss-120b via OpenRouter |
 | `backend/app/runner.py` | Runs one evaluation: stop/budget checks, parallel judging, scoring, resume, re-judge |
-| `backend/app/run_runner.py` | Runs many dilemmas: batches, restart recovery, stop, budget, resume |
-| `backend/app/db_models.py`, `backend/migrations/` | PostgreSQL tables (`runs`, `batches`, `evaluations`, `criterion_judgements`, `model_calls`, `agent_outputs`) |
+| `backend/app/run_runner.py` | Runs many dilemmas: batches, restart recovery, stop, budget, resume, re-judge runs |
+| `backend/app/experiments.py` | Experiments: one run per condition on the same dilemmas; start, stop, resume |
+| `backend/app/analysis.py` | Read-only: live progress, results, dilemma view, judge noise, estimates, CSV |
+| `backend/app/api_experiments.py` | Experiment endpoints |
+| `scripts/mock_data.py` | Invented demo data for the dashboard (no API calls) |
+| `backend/app/db_models.py`, `backend/migrations/` | PostgreSQL tables (`runs`, `batches`, `evaluations`, `criterion_judgements`, `model_calls`, `agent_outputs`, `experiments`) |
 | `backend/app/main.py` | FastAPI endpoints |
-| `frontend/src/` | One-page React + TypeScript research lab |
+| `frontend/src/` | React + TypeScript research lab: `pages/` (experiments, runs, single evaluations), `charts.tsx` (Recharts), `theme.ts` (colours) |
 | `docs/MOREBENCH_INTEGRATION.md` | Methodology, differences from the official setup, limitations |
 | `docs/SCORING_METHODOLOGY.md` | How to check a score by hand |
 | `docs/EXPERIMENTAL_CONDITIONS.md` | Conditions A-F, how the ethicist prompts were written, approval, pilot |
