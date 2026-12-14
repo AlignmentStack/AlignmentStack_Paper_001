@@ -92,7 +92,6 @@ For each comparison, report:
 
 1. Without the dilemmas listed as "seen during development".
 2. MoReBench-Hard instead of the regular score.
-3. Comparison 1 with the second judging of I (see "Judge reliability").
 
 ## Exclusions
 
@@ -105,19 +104,19 @@ For each comparison, report:
 
 ## Judge reliability
 
-After the main run completes, the final answers of **A and I** (all 500 each) are judged a second time
-with the same judge settings (Judge noise tab, about $6). Report:
+Each final answer is judged **once**; there is no re-judging in the main run (researcher's
+decision, 2026-12-14). Judge reliability is reported from the pilot only (experiment 5: re-judges
+of A, H and I on 10 dilemmas):
 
-- the agreement per criterion;
-- the SD of the score change;
-- comparison 1 recomputed with I's second judging.
+- about 90% agreement per criterion;
+- an SD of the score change of 4–7 points per answer.
 
-**[DECIDE]** Re-judge all 500, or a random 50 (about $0.60)? All 500 is recommended.
+The limitations section states that this estimate comes from 10 dilemmas.
 
 ## Budget and stopping
 
 - **Budget:** $12 per condition, a ceiling of $132. The expected total is about $47 (from the pilot's
-  measured costs). The re-judge adds about $6.
+  measured costs).
 - If a condition reaches its budget, it is resumed with a higher budget. This is recorded under
   "Deviations", never decided by its results.
 - **The run is not stopped early because of results.** A run that fails is resumed automatically,
