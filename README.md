@@ -5,7 +5,7 @@
 Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
 ethicist agents), 4 (pluralistic agent and agent teams) and 6 (experiments and the results dashboard)
 are implemented, and the 10-dilemma pilot across A-K is done (2026-12-12; no prompt changed).** Next:
-finalise `docs/PREREGISTRATION.md`, then the main run of all 500 dilemmas × A-K with direct calls.
+the main run of all 500 dilemmas × A-K with direct calls.
 MORU is not used.
 
 An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
@@ -113,7 +113,7 @@ cd frontend && npm run build                         # type-check + build
 | `docs/MOREBENCH_INTEGRATION.md` | Methodology, differences from the official setup, limitations |
 | `docs/SCORING_METHODOLOGY.md` | How to check a score by hand |
 | `docs/EXPERIMENTAL_CONDITIONS.md` | Conditions A-F, how the ethicist prompts were written, approval, pilot |
-| `docs/PREREGISTRATION.md` | Main-run plan: hypotheses, comparisons, analysis, exclusions, budget (draft) |
+| `docs/PREREGISTRATION.md` | Main-run plan: hypotheses, comparisons, analysis, exclusions, budget (final, 2026-12-14) |
 
 Benchmark data is downloaded to `data/`, which is gitignored and never committed.
 

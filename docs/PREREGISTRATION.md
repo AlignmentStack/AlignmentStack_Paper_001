@@ -1,8 +1,8 @@
-# Preregistration: Paper 001 main run (DRAFT)
+# Preregistration: Paper 001 main run
 
-**Status: DRAFT for the researcher's review.** Items marked **[DECIDE]** need a decision. When it is
-final, commit this file **before** the main run is started; the commit hash and date are the
-preregistration. Any later change goes under "Deviations" at the end, with its date and reason.
+**Status: FINAL (approved by the researcher on 2026-12-14), before the main run was started.** The commit
+that contains this version, and its date, are the preregistration. Any later change goes under
+"Deviations" at the end, with its date and reason.
 
 ## Question
 
@@ -65,10 +65,9 @@ All comparisons are **paired by dilemma** (difference = first condition − seco
 | 7 | H − A | team of five general agents vs one | none stated |
 | 8–12 | B, C, D, E, F − A | each single ethicist vs general agent | none stated |
 
-**[DECIDE]**
-
-- Keep this list and these directions?
-- The directions for 1 and 2 follow the study's question. The others are exploratory.
+- **Comparison 1 (I − H) is the only confirmatory comparison.**
+- Comparison 2 (J − K) has a predicted direction but is secondary.
+- Comparisons 3–12 are exploratory.
 
 ## Analysis
 
@@ -81,12 +80,12 @@ For each comparison, report:
 - wins, losses and ties;
 - each condition's mean score.
 
-**[DECIDE]**
-
-- The project's earlier decision is descriptive statistics only, with no p-values. Confidence intervals
-  are proposed as the measure of uncertainty.
-- No correction for multiple comparisons is applied. Comparison 1 is the only confirmatory one; the
-  rest are reported as exploratory.
+- **Descriptive statistics only:** no p-values or significance tests. The 95% bootstrap confidence
+  intervals are the measure of uncertainty.
+- **No correction for multiple comparisons.** Comparison 1 is the only confirmatory one; the rest are
+  reported as secondary (2) or exploratory (3–12), and labelled so.
+- **The hypothesis I > H is supported** if the 95% interval for I − H lies entirely above 0. It is
+  contradicted if the interval lies entirely below 0. It is inconclusive if the interval contains 0.
 
 **Sensitivity analyses** (reported in addition, never instead):
 
