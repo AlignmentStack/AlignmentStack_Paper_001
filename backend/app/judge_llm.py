@@ -2,7 +2,7 @@
 
 The request mirrors the official MoReBench judge call (upstream utils.get_judge_response):
 one user message, temperature, top_p, max_tokens and reasoning_effort, sent to OpenRouter.
-Paper 001 changes only the temperature (0 instead of 1) and adds OpenRouter's
+Paper 001 keeps the official settings (temperature 1, see research_config.py) and adds OpenRouter's
 `provider.require_parameters`, so the call is never routed to a host that would ignore a
 setting. See research_config.py.
 

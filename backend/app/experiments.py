@@ -7,17 +7,24 @@
   Direct calls: the runs go one after another, so the conditions do not all hit the API at once.
 - Stop stops every run; Resume continues every run that is not completed.
 - At start-up, an experiment with direct calls whose run was cut off continues where it was.
+- Direct calls: a run that FAILS (for example the judge API was down for longer than the retries
+  of one call) is resumed automatically after a wait, a few times, before the experiment moves on
+  to the next condition. Nothing is lost: a resumed run continues where it was.
+- Re-judge runs of an experiment go one after another, never all at once, and only one set at a time.
 """
 import threading
+import time
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import agents, run_runner
 from app.database import SessionLocal
-from app.db_models import COMPLETED, PENDING, RUNNING, STOPPED, Experiment, Run
+from app.db_models import COMPLETED, FAILED, PENDING, RUNNING, STOPPED, Experiment, Run
 
 ACTIVE = (PENDING, RUNNING)
+# Waits before a failed run of a direct-call experiment is resumed automatically (seconds).
+AUTO_RESUME_WAITS = (5 * 60, 15 * 60, 30 * 60)
 
 
 def create_experiment(session: Session, name: str, conditions: list[str], scenario_ids: list[str] | None,
@@ -92,8 +99,26 @@ def prepare_resume(session: Session, experiment_id: int, budget_per_condition_us
     return experiment
 
 
-def run_sequentially(experiment_id: int, run_loop=run_runner.run_loop) -> None:
-    """Direct calls: run the conditions one after another, until done or stopped."""
+def _stop_requested(experiment_id: int) -> bool:
+    with SessionLocal() as session:
+        return session.get(Experiment, experiment_id).stop_requested
+
+
+def _wait(experiment_id: int, seconds: float, sleep) -> bool:
+    """Wait, checking Stop every few seconds. False if Stop was pressed."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if _stop_requested(experiment_id):
+            return False
+        sleep(min(5.0, max(0.0, end - time.monotonic())))
+    return not _stop_requested(experiment_id)
+
+
+def run_sequentially(experiment_id: int, run_loop=run_runner.run_loop, waits=AUTO_RESUME_WAITS,
+                     sleep=time.sleep) -> None:
+    """Direct calls: run the conditions one after another, until done or stopped. A run that
+    fails is resumed automatically after each wait in `waits`; if it still fails, its error stays
+    visible and the experiment moves on (Resume tries it again later)."""
     with SessionLocal() as session:
         run_ids = [r.id for r in session.get(Experiment, experiment_id).runs]
     for run_id in run_ids:
@@ -103,7 +128,15 @@ def run_sequentially(experiment_id: int, run_loop=run_runner.run_loop) -> None:
                 return
             if run.status != PENDING:  # completed, or stopped / failed until the researcher resumes
                 continue
-        run_loop(run_id)
+        status = run_loop(run_id)
+        for seconds in waits:
+            if status != FAILED:
+                break
+            if not _wait(experiment_id, seconds, sleep):
+                return
+            with SessionLocal() as session:
+                run_runner.prepare_resume(session, run_id, None)
+            status = run_loop(run_id)
 
 
 def start_in_background(experiment_id: int, start_run=run_runner.start_in_background) -> None:
@@ -132,4 +165,41 @@ def resume_interrupted_experiments(start=start_in_background) -> list[int]:
         session.commit()
     for experiment_id in ids:
         start(experiment_id)
+    return ids
+
+
+# ---------- re-judge runs ----------
+
+def active_rejudges(session, experiment_id: int) -> list[Run]:
+    """Re-judge runs of this experiment's runs that are waiting or running."""
+    source_ids = select(Run.id).where(Run.experiment_id == experiment_id)
+    return session.scalars(select(Run).where(Run.source_run_id.in_(source_ids), Run.status.in_(ACTIVE))
+                           .order_by(Run.id)).all()
+
+
+def run_rejudges(run_ids: list[int], run_loop=run_runner.run_loop) -> None:
+    """Re-judge runs one after another (each already judges with several calls in flight)."""
+    for run_id in run_ids:
+        with SessionLocal() as session:
+            if session.get(Run, run_id).status != PENDING:
+                continue
+        run_loop(run_id)
+
+
+def start_rejudges(run_ids: list[int]) -> None:
+    threading.Thread(target=run_rejudges, args=(list(run_ids),), daemon=True, name="rejudges").start()
+
+
+def resume_interrupted_rejudges(start=start_rejudges) -> list[int]:
+    """At start-up: re-judge runs that were running or still waiting continue, one after another."""
+    with SessionLocal() as session:
+        runs = session.scalars(select(Run).where(Run.source_run_id.is_not(None), Run.status.in_(ACTIVE))
+                               .order_by(Run.id)).all()
+        runs = [r for r in runs if not run_runner.is_mock(r.config_snapshot) and not r.stop_requested]
+        for run in runs:
+            run.status = PENDING
+        session.commit()
+        ids = [r.id for r in runs]
+    if ids:
+        start(ids)
     return ids

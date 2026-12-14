@@ -580,7 +580,9 @@ function AnswerView({ c }: { c: DilemmaView["conditions"][number] }) {
 function NoiseTab({ experiment, guard }: { experiment: Experiment; guard: Guard }) {
   const [noise, setNoise] = useState<JudgeNoise | null>(null);
   const [chosen, setChosen] = useState<string[]>(experiment.conditions.filter((c) => "AI".includes(c[0])));
-  const [budget, setBudget] = useState("0.10");
+  // about $0.0065 of judge calls per dilemma and condition in the pilot; 50% headroom
+  const [budget, setBudget] = useState(Math.max(0.1, Math.ceil(experiment.n_dilemmas * 0.0065 * 1.5 * 10) / 10).toFixed(2));
+  const [posting, setPosting] = useState(false);
   const load = useCallback(() => guard(async () => setNoise(await experimentsApi.noise(experiment.id))), [experiment.id, guard]);
   useEffect(() => {
     load();
@@ -595,7 +597,9 @@ function NoiseTab({ experiment, guard }: { experiment: Experiment; guard: Guard 
   const start = () => {
     if (!window.confirm(`Judge the saved answers of ${chosen.map((c) => c[0]).join(", ")} again, with a budget of ` +
       `$${budget} per condition? No answers are generated again. This makes paid judge calls.`)) return;
-    guard(async () => { await experimentsApi.rejudge(experiment.id, chosen, Number(budget)); await load(); });
+    setPosting(true);
+    guard(async () => { await experimentsApi.rejudge(experiment.id, chosen, Number(budget)); await load(); })
+      .finally(() => setPosting(false));
   };
 
   return (
@@ -645,10 +649,12 @@ function NoiseTab({ experiment, guard }: { experiment: Experiment; guard: Guard 
         </div>
         <div className="row">
           <label>Budget per condition (USD) <input value={budget} onChange={(e) => setBudget(e.target.value)} size={6} /></label>
-          <button onClick={start} disabled={experiment.mock_data || chosen.length === 0 || experiment.status === "running"}>
+          <button onClick={start} disabled={experiment.mock_data || chosen.length === 0 || posting || running ||
+            experiment.status === "running" || experiment.status === "stopping"}>
             Re-judge (paid judge calls)
           </button>
           {experiment.mock_data && <span className="muted">Not available for mock data.</span>}
+          {running && <span className="muted">A re-judge is in progress; the conditions are judged one after another.</span>}
         </div>
       </section>
     </>

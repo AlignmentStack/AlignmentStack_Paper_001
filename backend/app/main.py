@@ -27,6 +27,8 @@ async def lifespan(_app: FastAPI):
     run_runner.resume_interrupted_runs(start=lambda run_id: start_run(run_id))
     # Experiments with direct calls run their conditions one after another: continue those too.
     experiments.resume_interrupted_experiments(start=lambda eid: api_experiments.start_experiment(eid))
+    # Re-judge runs that were waiting or running continue, one after another.
+    experiments.resume_interrupted_rejudges(start=lambda ids: api_experiments.start_rejudges(ids))
     yield
 
 

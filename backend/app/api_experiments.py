@@ -65,9 +65,9 @@ def start_experiment(experiment_id: int) -> None:
     experiments.start_in_background(experiment_id)
 
 
-def start_run(run_id: int) -> None:
-    """Indirection so tests can run a re-judge run synchronously."""
-    run_runner.start_in_background(run_id)
+def start_rejudges(run_ids: list[int]) -> None:
+    """Indirection so tests can run re-judge runs synchronously. They run one after another."""
+    experiments.start_rejudges(run_ids)
 
 
 def _get(session, experiment_id: int) -> Experiment:
@@ -187,6 +187,13 @@ def rejudge(experiment_id: int, body: RejudgeRequest):
         missing = [c for c in body.conditions if c not in runs]
         if missing:
             raise HTTPException(422, f"Not in this experiment: {', '.join(missing)}")
+        if not body.conditions or len(set(body.conditions)) != len(body.conditions):
+            raise HTTPException(422, "Choose each condition at most once, and at least one")
+        if experiments.active_rejudges(session, experiment_id):
+            raise HTTPException(409, "A re-judge of this experiment is still waiting or running: "
+                                     "wait until it finishes (or stop it) before starting another")
+        if experiments.status(experiment) in ("running", "stopping"):
+            raise HTTPException(409, "The experiment is still running: re-judge after it finishes")
         created = []
         try:
             for condition in body.conditions:
@@ -194,8 +201,7 @@ def rejudge(experiment_id: int, body: RejudgeRequest):
                                                              body.budget_per_condition_usd).id)
         except ValueError as exc:
             raise HTTPException(409, str(exc))
-    for run_id in created:
-        start_run(run_id)
+    start_rejudges(created)
     return {"run_ids": created}
 
 

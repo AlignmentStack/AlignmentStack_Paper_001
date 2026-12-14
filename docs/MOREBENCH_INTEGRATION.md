@@ -105,6 +105,9 @@ without them:
   (evaluations #5–#14, condition A, gpt-6-luna as judge); rubrics and scores inspected on 2026-12-07.
 - `morebench-009`, `145`, `240` (utilitarian test, run 8) and `365`, `406`, `462` (deontologist test,
   run 9): scores seen on 2026-12-08, after the ethicist prompts were approved.
+- `morebench-040`, `098`, `176`, `345`, `380`, `402`, `406`, `414`, `439`, `469`: the A–K pilot
+  (experiment 5, random draw, 2026-12-12); scores of every condition seen, and the criteria of
+  `040`, `098` and `345` compared between I and J. No prompt was changed afterwards.
 
 Add any further dilemmas whose results are looked at before the final runs.
 

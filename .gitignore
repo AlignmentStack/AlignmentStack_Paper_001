@@ -10,3 +10,5 @@ __pycache__/
 /data/
 node_modules/
 frontend/dist/
+# Database dumps and exports (contain rubric text and model outputs; never committed)
+/backups/

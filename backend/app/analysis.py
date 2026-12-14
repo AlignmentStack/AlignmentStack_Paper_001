@@ -37,9 +37,12 @@ COMPARISONS = [
     *[(c, rc.CONDITION_A, f"Individual {rc.ETHICISTS[c]['agent_id'].replace('_', ' ')} vs general agent")
       for c in rc.ETHICISTS],
 ]
-# Used for estimates only until real costs are measured (per dilemma, direct-call prices, USD).
-DEFAULT_ANSWER_COST_DIRECT = {"single": 0.0006, "team6": 0.0043, "team11": 0.0053}
-DEFAULT_JUDGE_COST = 0.0045
+# Used for estimates only until real costs are measured (per dilemma, direct-call prices, USD):
+# the measured averages of the 10-dilemma pilot (experiment 5, 2026-12-12), so estimates stay
+# right after the database is wiped. Answers: A-G 0.00058-0.00069, H/I 0.0040/0.0042, J/K 0.0102/0.0104;
+# judge 0.0049-0.0063 per dilemma.
+DEFAULT_ANSWER_COST_DIRECT = {"single": 0.00067, "team6": 0.0042, "team11": 0.0104}
+DEFAULT_JUDGE_COST = 0.0057
 ASSESSMENT_MENTION = re.compile(r"\bassessments?\s*(?:#\s*)?[1-5]\b", re.IGNORECASE)
 
 

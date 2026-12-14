@@ -264,7 +264,8 @@ def client(db, monkeypatch):
     from app import api_experiments, main
     monkeypatch.setattr(api_experiments, "start_experiment", lambda eid: experiments.run_sequentially(
         eid, run_loop=lambda run_id: run_runner.run_loop(run_id, poll_seconds=0)))
-    monkeypatch.setattr(api_experiments, "start_run", lambda run_id: run_runner.run_loop(run_id, poll_seconds=0))
+    monkeypatch.setattr(api_experiments, "start_rejudges", lambda ids: experiments.run_rejudges(
+        ids, run_loop=lambda run_id: run_runner.run_loop(run_id, poll_seconds=0)))
     monkeypatch.setattr(main, "start_run", lambda run_id: run_runner.run_loop(run_id, poll_seconds=0))
     with TestClient(main.app) as c:
         yield c
@@ -287,6 +288,8 @@ def test_experiments_api(client, fake_batch, fake_judge):
     view = client.get(f"/experiments/{eid}/dilemmas/morebench-002").json()
     assert len(view["conditions"]) == 2 and view["dilemma"] and view["criteria"]
     assert client.get(f"/experiments/{eid}/dilemmas/morebench-009").status_code == 404
+    assert client.post(f"/experiments/{eid}/rejudge",
+                       json={"conditions": [A, A], "budget_per_condition_usd": 1.0}).status_code == 422
     rejudged = client.post(f"/experiments/{eid}/rejudge", json={"conditions": [A], "budget_per_condition_usd": 1.0})
     assert len(rejudged.json()["run_ids"]) == 1
     noise = client.get(f"/experiments/{eid}/judge-noise").json()
@@ -301,3 +304,129 @@ def test_experiments_api(client, fake_batch, fake_judge):
     refused = client.post("/experiments", json={"conditions": ["nonsense"], "scenario_ids": ids,
                                                 "budget_per_condition_usd": 1.0})
     assert refused.status_code == 422
+
+
+# ---------- long unattended runs: automatic resume after a failure ----------
+
+def _fake_loop(db, outcomes, calls):
+    """A run_loop that ends each call of a run with the next status in outcomes[run_id]."""
+    def loop(run_id):
+        calls.append(run_id)
+        with db() as s:
+            run = s.get(Run, run_id)
+            run.status = outcomes[run_id].pop(0)
+            s.commit()
+            return run.status
+    return loop
+
+
+def test_a_failed_run_is_resumed_automatically_before_moving_on(db, mini_csv):
+    eid = _create(db, mini_csv, [A, G])
+    with db() as s:
+        first, second = [r.id for r in s.get(Experiment, eid).runs]
+    calls = []
+    outcomes = {first: [FAILED, FAILED, COMPLETED], second: [COMPLETED]}
+    experiments.run_sequentially(eid, run_loop=_fake_loop(db, outcomes, calls), waits=(0, 0, 0), sleep=lambda _: None)
+    assert calls == [first, first, first, second]
+    with db() as s:
+        assert experiments.status(s.get(Experiment, eid)) == "completed"
+
+
+def test_a_run_that_keeps_failing_is_left_failed_and_the_next_condition_runs(db, mini_csv):
+    eid = _create(db, mini_csv, [A, G])
+    with db() as s:
+        first, second = [r.id for r in s.get(Experiment, eid).runs]
+    calls = []
+    outcomes = {first: [FAILED] * 3, second: [COMPLETED]}
+    experiments.run_sequentially(eid, run_loop=_fake_loop(db, outcomes, calls), waits=(0, 0), sleep=lambda _: None)
+    assert calls == [first, first, first, second]
+    with db() as s:
+        assert [r.status for r in s.get(Experiment, eid).runs] == [FAILED, COMPLETED]
+
+
+def test_budget_or_stop_is_never_resumed_automatically(db, mini_csv):
+    from app.db_models import BUDGET_EXCEEDED
+    eid = _create(db, mini_csv, [A])
+    with db() as s:
+        run_id = s.get(Experiment, eid).runs[0].id
+    calls = []
+    experiments.run_sequentially(eid, run_loop=_fake_loop(db, {run_id: [BUDGET_EXCEEDED]}, calls), waits=(0,),
+                                 sleep=lambda _: None)
+    assert calls == [run_id]
+
+
+def test_stop_during_the_wait_ends_the_experiment(db, mini_csv):
+    eid = _create(db, mini_csv, [A, G])
+    with db() as s:
+        first = s.get(Experiment, eid).runs[0].id
+    calls = []
+
+    def press_stop(_seconds):
+        with db() as s:
+            experiments.request_stop(s, eid)
+
+    experiments.run_sequentially(eid, run_loop=_fake_loop(db, {first: [FAILED]}, calls), waits=(60,), sleep=press_stop)
+    assert calls == [first]
+    with db() as s:
+        assert [r.status for r in s.get(Experiment, eid).runs] == [FAILED, STOPPED]
+
+
+# ---------- re-judge runs: one after another ----------
+
+def _completed_experiment(db, mini_csv, conditions):
+    eid = _create(db, mini_csv, conditions)
+    _run_all(eid, mini_csv)
+    return eid
+
+
+def test_rejudge_runs_go_one_after_another(db, mini_csv, fake_llm, fake_judge):
+    eid = _completed_experiment(db, mini_csv, [A, G])
+    with db() as s:
+        ids = [run_runner.create_rejudge_run(s, r.id, 1.0, csv_path=mini_csv).id for r in s.get(Experiment, eid).runs]
+        assert [r.id for r in experiments.active_rejudges(s, eid)] == ids
+    experiments.run_rejudges(ids, run_loop=lambda run_id: run_runner.run_loop(run_id, mini_csv, poll_seconds=0))
+    with db() as s:
+        runs = [s.get(Run, i) for i in ids]
+        assert all(r.status == COMPLETED for r in runs) and experiments.active_rejudges(s, eid) == []
+        spans = []
+        for run in runs:
+            calls = [c for e in run.evaluations for c in e.calls]
+            spans.append((min(c.started_at for c in calls), max(c.finished_at for c in calls)))
+        assert spans[0][1] <= spans[1][0]
+
+
+def test_restart_continues_waiting_rejudges_but_not_stopped_ones(db, mini_csv, fake_llm, fake_judge):
+    eid = _completed_experiment(db, mini_csv, [A, G])
+    with db() as s:
+        running, waiting, stopped = [run_runner.create_rejudge_run(s, r.id, 1.0, csv_path=mini_csv)
+                                     for r in s.get(Experiment, eid).runs + s.get(Experiment, eid).runs[:1]]
+        running.status, stopped.status, stopped.stop_requested = RUNNING, STOPPED, True
+        ids = [running.id, waiting.id]
+        s.commit()
+    started = []
+    restarted_runs = []
+    run_runner.resume_interrupted_runs(start=restarted_runs.append)
+    assert restarted_runs == []  # re-judge runs are not started all at once by the run restart
+    assert experiments.resume_interrupted_rejudges(start=started.append) == ids and started == [ids]
+    with db() as s:
+        assert [s.get(Run, i).status for i in ids] == [PENDING, PENDING]
+
+
+def test_a_second_rejudge_is_refused_while_one_is_waiting(client, fake_batch, fake_judge, monkeypatch):
+    from app import api_experiments
+    fake_batch.llm.hook = traceable_answers
+    created = client.post("/experiments", json={"conditions": [A], "scenario_ids": ["morebench-002"],
+                                                "budget_per_condition_usd": 1.0}).json()
+    queued = []
+    monkeypatch.setattr(api_experiments, "start_rejudges", queued.append)  # leave the first one waiting
+    first = client.post(f"/experiments/{created['id']}/rejudge", json={"conditions": [A], "budget_per_condition_usd": 1.0})
+    assert first.status_code == 200 and queued == [first.json()["run_ids"]]
+    second = client.post(f"/experiments/{created['id']}/rejudge", json={"conditions": [A], "budget_per_condition_usd": 1.0})
+    assert second.status_code == 409 and len(queued) == 1
+
+
+def test_the_connection_pool_has_room_for_every_worker():
+    from app import config
+    from app.database import engine
+    workers = 1 + max(rc.JUDGE_CONCURRENCY, config.RUN_DIRECT_CONCURRENCY) + 1  # run + workers + request
+    assert engine.pool.size() + engine.pool._max_overflow >= 3 * workers

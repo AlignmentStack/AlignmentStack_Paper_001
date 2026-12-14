@@ -61,12 +61,12 @@ export function ExperimentsPage({ bench, guard }: { bench: Benchmark | undefined
 
 function NewExperiment({ bench, guard }: { bench: Benchmark | undefined; guard: Guard }) {
   const allowed = (bench?.conditions ?? []).filter((c) => c.allowed).map((c) => c.id);
-  const [name, setName] = useState("Pilot: 10 dilemmas x A-K");
+  const [name, setName] = useState("Main run: 500 dilemmas x A-K");
   const [chosen, setChosen] = useState<string[] | null>(null); // null = every allowed condition
-  const [mode, setMode] = useState<"ids" | "random" | "all">("ids");
+  const [mode, setMode] = useState<"ids" | "random" | "all">("all");
   const [ids, setIds] = useState(PILOT_IDS.join(", "));
   const [randomCount, setRandomCount] = useState("10");
-  const [budget, setBudget] = useState("0.25");
+  const [budget, setBudget] = useState("12");
   const [useBatch, setUseBatch] = useState(false);
   const [chunkSize, setChunkSize] = useState("10");
   const [estimate, setEstimate] = useState<Estimate | null>(null);

@@ -182,10 +182,11 @@ def resume_interrupted_runs(start=start_in_background) -> list[int]:
     """At server start-up: every run still marked 'running' lost its thread in the restart.
     Start it again; it reconnects to its OpenAI batches and continues. Runs of experiments that
     use direct calls are left to their experiment, which runs its conditions one after another;
-    mock data is never started."""
+    mock data is never started; re-judge runs are left to experiments.resume_interrupted_rejudges."""
     with SessionLocal() as session:
         ids = [r.id for r in session.scalars(select(Run).where(Run.status == RUNNING)).all()
-               if not is_mock(r.config_snapshot) and not (r.experiment and not r.experiment.use_batch)]
+               if not is_mock(r.config_snapshot) and not (r.experiment and not r.experiment.use_batch)
+               and r.source_run_id is None]  # re-judge runs: experiments.resume_interrupted_rejudges
         if ids:
             session.execute(update(Run).where(Run.id.in_(ids)).values(status=PENDING))
             session.commit()

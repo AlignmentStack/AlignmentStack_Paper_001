@@ -4,9 +4,15 @@
 #   frontend  http://localhost:5173
 #   backend   http://localhost:8000   (API docs at /docs)
 #   postgres  localhost:5432          (databases: alignmentstack, and alignmentstack_test for the tests)
+# Every service restarts by itself after a crash or a reboot (restart: unless-stopped), so a long
+# experiment continues after the machine comes back (direct-call experiments resume where they were).
+# The backend does NOT reload on code edits, so code cannot change under a running experiment:
+# after editing backend code run  docker compose restart backend
+# (or, while developing with nothing running:  BACKEND_RELOAD=1 docker compose up -d backend).
 services:
   postgres:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: alignmentstack
       POSTGRES_PASSWORD: alignmentstack
@@ -24,6 +30,7 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -31,20 +38,22 @@ services:
       # Overrides the localhost URL in .env. OPENAI_API_KEY is still read from .env
       # (the repository, including .env, is mounted at /repo).
       DATABASE_URL: postgresql+psycopg://alignmentstack:alignmentstack@postgres:5432/alignmentstack
+      BACKEND_RELOAD: ${BACKEND_RELOAD:-0}
     volumes:
       - .:/repo:ro          # code is read-only inside the container
       - ./data:/repo/data   # the dataset download needs write access
     ports:
       - "8000:8000"
     # On start: download the pinned dataset if it is missing (checksum-verified),
-    # apply database migrations, then serve the API with auto-reload.
+    # apply database migrations, then serve the API (auto-reload only with BACKEND_RELOAD=1).
     command: >
       sh -c "test -f /repo/data/morebench/morebench_public.csv || python /repo/scripts/download_morebench.py;
              alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 $$([ \"$$BACKEND_RELOAD\" = 1 ] && echo --reload)"
 
   frontend:
     build: ./frontend
+    restart: unless-stopped
     depends_on:
       - backend
     environment:

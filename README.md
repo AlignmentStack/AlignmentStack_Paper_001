@@ -4,7 +4,9 @@
 
 Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
 ethicist agents), 4 (pluralistic agent and agent teams) and 6 (experiments and the results dashboard)
-are implemented.** Next: the 10-dilemma pilot across A-K, on a fresh database. MORU is not used.
+are implemented, and the 10-dilemma pilot across A-K is done (2026-12-12; no prompt changed).** Next:
+finalise `docs/PREREGISTRATION.md`, then the main run of all 500 dilemmas × A-K with direct calls.
+MORU is not used.
 
 An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
 official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIMENTAL_CONDITIONS.md`):
@@ -28,6 +30,10 @@ official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIME
   quality checks, projection for 500 dilemmas), one dilemma across all conditions (rubric criterion by
   criterion, every team step, what each deliberating seat changed), judge noise (re-judging the same
   answers) and CSV exports for the analysis.
+- **Long runs:** a run of a direct-call experiment that fails (for example the judge API is down) is
+  resumed automatically after 5, 15 and 30 minutes before the experiment moves on. Re-judge runs go
+  one after another. The containers restart by themselves after a crash or reboot, and the experiment
+  continues where it was.
 - **Mock data:** `.venv/bin/python scripts/mock_data.py seed | simulate | clear` fills the database with
   INVENTED experiments to show the dashboard. Mock rows are marked, never make API calls and are
   ignored by cost estimates. Wipe the database before the real pilot.
@@ -49,6 +55,10 @@ On first start the backend downloads the pinned MoReBench data into `data/` (che
 and applies the database migrations. The repository is mounted read-only into the backend
 container, so the code that runs is the code in git, and each evaluation records the correct commit.
 Stop with `docker compose down`. Data is kept in the `pgdata` volume; `docker compose down -v` deletes it.
+
+The backend does **not** reload when code changes, so code cannot change under a running experiment.
+After editing backend code, run `docker compose restart backend`. Only for development with nothing
+running: `BACKEND_RELOAD=1 docker compose up -d backend`.
 
 In the page (every Run / Start / Re-judge button makes paid API calls):
 - **Single evaluation:** pick a scenario, set a budget, click **Run**.
@@ -103,6 +113,7 @@ cd frontend && npm run build                         # type-check + build
 | `docs/MOREBENCH_INTEGRATION.md` | Methodology, differences from the official setup, limitations |
 | `docs/SCORING_METHODOLOGY.md` | How to check a score by hand |
 | `docs/EXPERIMENTAL_CONDITIONS.md` | Conditions A-F, how the ethicist prompts were written, approval, pilot |
+| `docs/PREREGISTRATION.md` | Main-run plan: hypotheses, comparisons, analysis, exclusions, budget (draft) |
 
 Benchmark data is downloaded to `data/`, which is gitignored and never committed.
 
