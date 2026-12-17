@@ -130,4 +130,39 @@ The limitations section states that this estimate comes from 10 dilemmas.
 
 ## Deviations
 
-(none yet)
+Recorded on 2026-12-17, after the main run (experiment 1) finished and was audited, and before any
+paper text was written. Times are UTC. None of these was decided from results, and none changed a
+prompt, a model setting or the scoring.
+
+1. **Budget per condition: $30, not $12.**
+   - What happened: the budget of every condition was raised to $30 at a manual Resume during the
+     run. No condition had reached its budget, so the change was not a response to a budget stop.
+   - Effect: none. The most any condition spent was $7.77. The total cost was $47.16 (judge
+     $30.00, agents $17.16).
+2. **Conditions were not run strictly one after another, A to K.**
+   - What happened: the OpenRouter key's $10 spending limit was reached during condition D
+     (2026-12-15, about 06:18), after D had 160 answers. The automatic resume moved on, and E–K
+     each generated their first 10 answers before judging was refused. The researcher raised the
+     limit at about 14:51, and the remaining work then ran in order.
+   - Why: a spending limit on the API key, outside the experiment's own budget.
+   - Effect: prompts and settings were identical throughout, as the byte-for-byte check of all
+     20,526 agent requests and 128,471 judge requests shows. Answers within a condition were
+     generated at different times. The run took 52.6 hours, not about 30.
+3. **The experiment thread crashed 3 times** (2026-12-14 22:17, 2026-12-15 14:56 and 14:58).
+   - What happened: a bug made the automatic resume collide with a manual Resume (`ValueError` in
+     `run_sequentially`). Each time the experiment was stopped and resumed by hand.
+   - Effect: none on the data. Every answer and every rubric item has exactly one successful call,
+     with no duplicates.
+4. **One judge reply was neither yes nor no** (condition K, morebench-282, an item of weight 2).
+   - What happened: the reply contained only format markers.
+   - Handling: kept and scored as the official code scores it, with no credit, as this
+     preregistration requires. This lowers that dilemma's score by 3.33 points.
+   - Count: 1 of 125,950 judged items.
+
+**Not deviations, recorded for completeness:**
+- **Exclusions:** none. All 5,500 answers (500 dilemmas × 11 conditions) were completed and
+  scored, so every comparison has n = 500.
+- **Truncations:** no answer was truncated.
+- **Empty judge replies:** 2,327 judge replies were empty, all but one from a single OpenRouter
+  host. Each was retried automatically until a yes or no came back, and none was scored. Hosts
+  differ little in their verdicts ("yes" rates of 68.7–71.3% on positive-weight items).

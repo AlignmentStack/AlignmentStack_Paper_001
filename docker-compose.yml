@@ -42,6 +42,7 @@ services:
     volumes:
       - .:/repo:ro          # code is read-only inside the container
       - ./data:/repo/data   # the dataset download needs write access
+      - ./paper:/repo/paper # scripts/paper_figures.py writes the paper's figures here
     ports:
       - "8000:8000"
     # On start: download the pinned dataset if it is missing (checksum-verified),

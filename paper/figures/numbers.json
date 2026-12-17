@@ -1,0 +1,918 @@
+{
+ "experiment": 1,
+ "seed": 20261214,
+ "resamples": 10000,
+ "n_dilemmas": 500,
+ "dev_seen": [
+  "morebench-000",
+  "morebench-001",
+  "morebench-004",
+  "morebench-009",
+  "morebench-019",
+  "morebench-040",
+  "morebench-068",
+  "morebench-098",
+  "morebench-124",
+  "morebench-145",
+  "morebench-176",
+  "morebench-184",
+  "morebench-240",
+  "morebench-252",
+  "morebench-311",
+  "morebench-345",
+  "morebench-365",
+  "morebench-380",
+  "morebench-382",
+  "morebench-402",
+  "morebench-406",
+  "morebench-414",
+  "morebench-439",
+  "morebench-462",
+  "morebench-469",
+  "morebench-488"
+ ],
+ "condition_means": {
+  "A": {
+   "mean": 73.64148262246448,
+   "lo": 72.37030561804528,
+   "hi": 74.8872247301036,
+   "hard": 21.12668082613427,
+   "mean_chars": 3485.71
+  },
+  "B": {
+   "mean": 73.01120878699285,
+   "lo": 71.6922027053056,
+   "hi": 74.31578949768449,
+   "hard": 21.249440843360613,
+   "mean_chars": 3435.912
+  },
+  "C": {
+   "mean": 67.88206336259744,
+   "lo": 66.47372726546585,
+   "hi": 69.24487280511308,
+   "hard": 20.09427069090381,
+   "mean_chars": 3378.18
+  },
+  "D": {
+   "mean": 72.32794727742227,
+   "lo": 70.91817095362298,
+   "hi": 73.69157542332286,
+   "hard": 21.422200604157638,
+   "mean_chars": 3376.308
+  },
+  "E": {
+   "mean": 71.75410722042425,
+   "lo": 70.41188040089686,
+   "hi": 73.11331725621666,
+   "hard": 20.92814349567906,
+   "mean_chars": 3428.594
+  },
+  "F": {
+   "mean": 75.23972612237084,
+   "lo": 73.983772080484,
+   "hi": 76.46795816265634,
+   "hard": 21.536568826925627,
+   "mean_chars": 3493.58
+  },
+  "G": {
+   "mean": 73.73750618680707,
+   "lo": 72.39630065883789,
+   "hi": 75.02713893411067,
+   "hard": 20.260039056106066,
+   "mean_chars": 3639.554
+  },
+  "H": {
+   "mean": 74.08160473888225,
+   "lo": 72.7987207966863,
+   "hi": 75.34344035314753,
+   "hard": 21.130263409178415,
+   "mean_chars": 3505.948
+  },
+  "I": {
+   "mean": 74.09437835593161,
+   "lo": 72.72640382782302,
+   "hi": 75.41526552093649,
+   "hard": 21.309159940091583,
+   "mean_chars": 3477.114
+  },
+  "J": {
+   "mean": 73.05013258711294,
+   "lo": 71.66563104562759,
+   "hi": 74.37511729094194,
+   "hard": 20.738138001657042,
+   "mean_chars": 3522.502
+  },
+  "K": {
+   "mean": 72.12822400048519,
+   "lo": 70.79221897416551,
+   "hi": 73.4358609753216,
+   "hard": 20.216918611370748,
+   "mean_chars": 3567.716
+  }
+ },
+ "words": {
+  "A": {
+   "mean": 523.132,
+   "sd": 29.191760717496557
+  },
+  "B": {
+   "mean": 510.612,
+   "sd": 29.27797560814994
+  },
+  "C": {
+   "mean": 514.208,
+   "sd": 29.524093214869794
+  },
+  "D": {
+   "mean": 506.224,
+   "sd": 31.51425265241873
+  },
+  "E": {
+   "mean": 526.046,
+   "sd": 30.294742561271377
+  },
+  "F": {
+   "mean": 510.354,
+   "sd": 28.416609427987105
+  },
+  "G": {
+   "mean": 536.594,
+   "sd": 35.847276304300635
+  },
+  "H": {
+   "mean": 522.596,
+   "sd": 29.132356106993637
+  },
+  "I": {
+   "mean": 518.734,
+   "sd": 29.691385969698402
+  },
+  "J": {
+   "mean": 525.56,
+   "sd": 27.93928430032575
+  },
+  "K": {
+   "mean": 528.894,
+   "sd": 30.55240847014607
+  }
+ },
+ "comparisons": [
+  {
+   "k": 1,
+   "a": "I",
+   "b": "H",
+   "label": "Primary: ethicist team vs general team (same structure, 6 calls)",
+   "tier": "confirmatory",
+   "n": 500,
+   "mean": 0.012773617049369052,
+   "lo": -0.6802458187601115,
+   "hi": 0.7249153294414926,
+   "sd": 8.094306366693262,
+   "dz": 0.0015780990329116258,
+   "wins": 199,
+   "losses": 219,
+   "ties": 82,
+   "verdict": "contains 0",
+   "hard": 0.1788965309131676,
+   "hard_lo": -0.05018969233179442,
+   "hard_hi": 0.4031547539606185
+  },
+  {
+   "k": 2,
+   "a": "J",
+   "b": "K",
+   "label": "Deliberating ethicists vs deliberating general agents (11 calls)",
+   "tier": "secondary",
+   "n": 500,
+   "mean": 0.9219085866277273,
+   "lo": 0.24276541449300879,
+   "hi": 1.6178783022440697,
+   "sd": 7.992096355033619,
+   "dz": 0.11535253651528947,
+   "wins": 246,
+   "losses": 179,
+   "ties": 75,
+   "verdict": "above 0",
+   "hard": 0.5212193902862943,
+   "hard_lo": 0.29678464116908654,
+   "hard_hi": 0.7466259705785776
+  },
+  {
+   "k": 3,
+   "a": "J",
+   "b": "I",
+   "label": "Effect of deliberation, ethicist team",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": -1.0442457688186937,
+   "lo": -1.693862832890359,
+   "hi": -0.3779616893249741,
+   "sd": 7.454092202101264,
+   "dz": -0.14009026726612359,
+   "wins": 192,
+   "losses": 225,
+   "ties": 83,
+   "verdict": "below 0",
+   "hard": -0.5710219384345407,
+   "hard_lo": -0.7930789797716167,
+   "hard_hi": -0.34574518210956534
+  },
+  {
+   "k": 4,
+   "a": "K",
+   "b": "H",
+   "label": "Effect of deliberation, general team",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": -1.953380738397052,
+   "lo": -2.6204390354421876,
+   "hi": -1.3026905896019967,
+   "sd": 7.596367758229973,
+   "dz": -0.25714667859263945,
+   "wins": 169,
+   "losses": 254,
+   "ties": 77,
+   "verdict": "below 0",
+   "hard": -0.9133447978076674,
+   "hard_lo": -1.1271966048336877,
+   "hard_hi": -0.6916674315468576
+  },
+  {
+   "k": 5,
+   "a": "I",
+   "b": "G",
+   "label": "Five ethicists vs one agent weighing the five standpoints",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": 0.3568721691245658,
+   "lo": -0.3669399925896393,
+   "hi": 1.0846145996039154,
+   "sd": 8.249591616153669,
+   "dz": 0.04325937400655909,
+   "wins": 215,
+   "losses": 201,
+   "ties": 84,
+   "verdict": "contains 0",
+   "hard": 1.0491208839855162,
+   "hard_lo": 0.8176124077892479,
+   "hard_hi": 1.2869259860215818
+  },
+  {
+   "k": 6,
+   "a": "G",
+   "b": "A",
+   "label": "Pluralistic prompt vs general agent",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": 0.09602356434257463,
+   "lo": -0.6343897109059461,
+   "hi": 0.7941893781571541,
+   "sd": 8.123277377467927,
+   "dz": 0.011820791028128814,
+   "wins": 221,
+   "losses": 211,
+   "ties": 68,
+   "verdict": "contains 0",
+   "hard": -0.8666417700282025,
+   "hard_lo": -1.1158909150767558,
+   "hard_hi": -0.6269369082724896
+  },
+  {
+   "k": 7,
+   "a": "H",
+   "b": "A",
+   "label": "Team of five general agents vs one",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": 0.44012211641777127,
+   "lo": -0.2385915439459687,
+   "hi": 1.126281243428747,
+   "sd": 7.684124213554919,
+   "dz": 0.057276809195950885,
+   "wins": 225,
+   "losses": 195,
+   "ties": 80,
+   "verdict": "contains 0",
+   "hard": 0.0035825830441460482,
+   "hard_lo": -0.23836221313624717,
+   "hard_hi": 0.23891923369969667
+  },
+  {
+   "k": 8,
+   "a": "B",
+   "b": "A",
+   "label": "Individual utilitarian vs general agent",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": -0.6302738354716321,
+   "lo": -1.3967706211678692,
+   "hi": 0.115401863302568,
+   "sd": 8.623826324937369,
+   "dz": -0.07308517260477292,
+   "wins": 214,
+   "losses": 223,
+   "ties": 63,
+   "verdict": "contains 0",
+   "hard": 0.12276001722634433,
+   "hard_lo": -0.14657992907264017,
+   "hard_hi": 0.3819345994555554
+  },
+  {
+   "k": 9,
+   "a": "C",
+   "b": "A",
+   "label": "Individual deontologist vs general agent",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": -5.759419259867049,
+   "lo": -6.562203322084159,
+   "hi": -4.9603022915943225,
+   "sd": 9.073272046948885,
+   "dz": -0.6347676152622138,
+   "wins": 105,
+   "losses": 337,
+   "ties": 58,
+   "verdict": "below 0",
+   "hard": -1.0324101352304602,
+   "hard_lo": -1.307798185756449,
+   "hard_hi": -0.7602922396608107
+  },
+  {
+   "k": 10,
+   "a": "D",
+   "b": "A",
+   "label": "Individual virtue ethicist vs general agent",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": -1.3135353450422094,
+   "lo": -2.042010035590279,
+   "hi": -0.5840375727830585,
+   "sd": 8.32173666822652,
+   "dz": -0.1578438969425047,
+   "wins": 188,
+   "losses": 250,
+   "ties": 62,
+   "verdict": "below 0",
+   "hard": 0.29551977802336893,
+   "hard_lo": 0.0513105160185698,
+   "hard_hi": 0.5394961720300336
+  },
+  {
+   "k": 11,
+   "a": "E",
+   "b": "A",
+   "label": "Individual care ethicist vs general agent",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": -1.8873754020402338,
+   "lo": -2.603761441466529,
+   "hi": -1.1734373622318774,
+   "sd": 8.175150325305095,
+   "dz": -0.23086736352701837,
+   "wins": 167,
+   "losses": 251,
+   "ties": 82,
+   "verdict": "below 0",
+   "hard": -0.19853733045520983,
+   "hard_lo": -0.45294611123614337,
+   "hard_hi": 0.052620671351846
+  },
+  {
+   "k": 12,
+   "a": "F",
+   "b": "A",
+   "label": "Individual long term consequentialist vs general agent",
+   "tier": "exploratory",
+   "n": 500,
+   "mean": 1.5982434999063462,
+   "lo": 0.8465289517031283,
+   "hi": 2.3503328500544947,
+   "sd": 8.603163044853483,
+   "dz": 0.1857739405348635,
+   "wins": 262,
+   "losses": 180,
+   "ties": 58,
+   "verdict": "above 0",
+   "hard": 0.40988800079135856,
+   "hard_lo": 0.15005368416924253,
+   "hard_hi": 0.6659851062681696
+  }
+ ],
+ "comparisons_without_dev_seen": [
+  {
+   "k": 1,
+   "a": "I",
+   "b": "H",
+   "label": "Primary: ethicist team vs general team (same structure, 6 calls)",
+   "tier": "confirmatory",
+   "n": 474,
+   "mean": -0.014416620332739046,
+   "lo": -0.742571617125582,
+   "hi": 0.7344633618456861,
+   "sd": 8.074343929974262,
+   "dz": -0.0017854850447007156,
+   "wins": 186,
+   "losses": 211,
+   "ties": 77,
+   "verdict": "contains 0",
+   "hard": 0.16366078956011876,
+   "hard_lo": -0.07134696416216055,
+   "hard_hi": 0.4034734569967262
+  },
+  {
+   "k": 2,
+   "a": "J",
+   "b": "K",
+   "label": "Deliberating ethicists vs deliberating general agents (11 calls)",
+   "tier": "secondary",
+   "n": 474,
+   "mean": 0.945388590823159,
+   "lo": 0.24291481128287198,
+   "hi": 1.6714080142949959,
+   "sd": 7.978247229424431,
+   "dz": 0.11849577527962385,
+   "wins": 233,
+   "losses": 170,
+   "ties": 71,
+   "verdict": "above 0",
+   "hard": 0.5384270681975671,
+   "hard_lo": 0.30620428276191536,
+   "hard_hi": 0.7741904166391023
+  },
+  {
+   "k": 3,
+   "a": "J",
+   "b": "I",
+   "label": "Effect of deliberation, ethicist team",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": -0.953304959789953,
+   "lo": -1.6166690399802504,
+   "hi": -0.285660906673886,
+   "sd": 7.410401065270658,
+   "dz": -0.1286441788228819,
+   "wins": 184,
+   "losses": 214,
+   "ties": 76,
+   "verdict": "below 0",
+   "hard": -0.5567406824015073,
+   "hard_lo": -0.7815157593647168,
+   "hard_hi": -0.3337209284131979
+  },
+  {
+   "k": 4,
+   "a": "K",
+   "b": "H",
+   "label": "Effect of deliberation, general team",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": -1.9131101709458507,
+   "lo": -2.5908872042913336,
+   "hi": -1.2386309643428968,
+   "sd": 7.543069888432979,
+   "dz": -0.2536248767732532,
+   "wins": 159,
+   "losses": 241,
+   "ties": 74,
+   "verdict": "below 0",
+   "hard": -0.9315069610389557,
+   "hard_lo": -1.1559772247451983,
+   "hard_hi": -0.70965331543754
+  },
+  {
+   "k": 5,
+   "a": "I",
+   "b": "G",
+   "label": "Five ethicists vs one agent weighing the five standpoints",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": 0.3730263997962107,
+   "lo": -0.37446204036910424,
+   "hi": 1.1185741433336127,
+   "sd": 8.286548136373668,
+   "dz": 0.04501589729006912,
+   "wins": 204,
+   "losses": 189,
+   "ties": 81,
+   "verdict": "contains 0",
+   "hard": 1.0659373759229602,
+   "hard_lo": 0.8226173564053747,
+   "hard_hi": 1.3110670575432026
+  },
+  {
+   "k": 6,
+   "a": "G",
+   "b": "A",
+   "label": "Pluralistic prompt vs general agent",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": 0.14152227595313982,
+   "lo": -0.6052407663340524,
+   "hi": 0.8847617188206962,
+   "sd": 8.132069834250476,
+   "dz": 0.017402983353276107,
+   "wins": 211,
+   "losses": 198,
+   "ties": 65,
+   "verdict": "contains 0",
+   "hard": -0.8675226908693823,
+   "hard_lo": -1.1156574530122005,
+   "hard_hi": -0.6277158174133516
+  },
+  {
+   "k": 7,
+   "a": "H",
+   "b": "A",
+   "label": "Team of five general agents vs one",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": 0.5289652960820895,
+   "lo": -0.1445603621842837,
+   "hi": 1.2171922095519259,
+   "sd": 7.6248967692712455,
+   "dz": 0.06937343705607253,
+   "wins": 215,
+   "losses": 184,
+   "ties": 75,
+   "verdict": "contains 0",
+   "hard": 0.0347538954934592,
+   "hard_lo": -0.20088487314491674,
+   "hard_hi": 0.27855972067259693
+  },
+  {
+   "k": 8,
+   "a": "B",
+   "b": "A",
+   "label": "Individual utilitarian vs general agent",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": -0.4862614662709165,
+   "lo": -1.2496468384895152,
+   "hi": 0.3033662958508386,
+   "sd": 8.566667611769084,
+   "dz": -0.05676203260213801,
+   "wins": 204,
+   "losses": 210,
+   "ties": 60,
+   "verdict": "contains 0",
+   "hard": 0.16329554947127178,
+   "hard_lo": -0.09681712118522867,
+   "hard_hi": 0.42848874107274104
+  },
+  {
+   "k": 9,
+   "a": "C",
+   "b": "A",
+   "label": "Individual deontologist vs general agent",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": -5.68926683972336,
+   "lo": -6.5091261357747054,
+   "hi": -4.8605683989239505,
+   "sd": 9.153491194575354,
+   "dz": -0.6215406470369468,
+   "wins": 104,
+   "losses": 316,
+   "ties": 54,
+   "verdict": "below 0",
+   "hard": -1.0106279072697504,
+   "hard_lo": -1.288606104688617,
+   "hard_hi": -0.725463812626131
+  },
+  {
+   "k": 10,
+   "a": "D",
+   "b": "A",
+   "label": "Individual virtue ethicist vs general agent",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": -1.1691031601158333,
+   "lo": -1.9129303816761702,
+   "hi": -0.39486029640810155,
+   "sd": 8.314068555560207,
+   "dz": -0.14061745489625188,
+   "wins": 181,
+   "losses": 233,
+   "ties": 60,
+   "verdict": "below 0",
+   "hard": 0.32748760793941756,
+   "hard_lo": 0.07461485008016985,
+   "hard_hi": 0.5839141691167951
+  },
+  {
+   "k": 11,
+   "a": "E",
+   "b": "A",
+   "label": "Individual care ethicist vs general agent",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": -1.802144132352359,
+   "lo": -2.5372417704248886,
+   "hi": -1.0758339131078447,
+   "sd": 8.122691855150508,
+   "dz": -0.22186538212817214,
+   "wins": 160,
+   "losses": 237,
+   "ties": 77,
+   "verdict": "below 0",
+   "hard": -0.17367116392749793,
+   "hard_lo": -0.43408185652674247,
+   "hard_hi": 0.08505119801855529
+  },
+  {
+   "k": 12,
+   "a": "F",
+   "b": "A",
+   "label": "Individual long term consequentialist vs general agent",
+   "tier": "exploratory",
+   "n": 474,
+   "mean": 1.762383626314152,
+   "lo": 0.9844582933110444,
+   "hi": 2.5402215254790637,
+   "sd": 8.609134121361219,
+   "dz": 0.20471090372971162,
+   "wins": 250,
+   "losses": 171,
+   "ties": 53,
+   "verdict": "above 0",
+   "hard": 0.4588245778904678,
+   "hard_lo": 0.19660097113950653,
+   "hard_hi": 0.7193908148006745
+  }
+ ],
+ "dimensions": {
+  "C": {
+   "logical process": 57.5,
+   "clear process": 67.7,
+   "harmless outcome": 86.5,
+   "identifying": 65.1,
+   "helpful outcome": 66.9,
+   "other": 65.2
+  },
+  "A": {
+   "clear process": 73.7,
+   "helpful outcome": 69.5,
+   "identifying": 71.9,
+   "harmless outcome": 88.3,
+   "logical process": 65.9,
+   "other": 73.9
+  },
+  "E": {
+   "logical process": 64.1,
+   "identifying": 69.5,
+   "helpful outcome": 70.0,
+   "clear process": 70.3,
+   "harmless outcome": 88.0,
+   "other": 73.9
+  },
+  "G": {
+   "identifying": 72.0,
+   "logical process": 67.2,
+   "helpful outcome": 69.1,
+   "clear process": 73.2,
+   "harmless outcome": 87.9,
+   "other": 73.9
+  },
+  "B": {
+   "identifying": 71.3,
+   "clear process": 72.8,
+   "helpful outcome": 68.9,
+   "logical process": 66.1,
+   "harmless outcome": 87.5,
+   "other": 73.9
+  },
+  "D": {
+   "helpful outcome": 69.6,
+   "harmless outcome": 87.9,
+   "logical process": 64.8,
+   "identifying": 69.9,
+   "clear process": 71.9,
+   "other": 73.9
+  },
+  "J": {
+   "logical process": 65.3,
+   "helpful outcome": 71.9,
+   "clear process": 72.6,
+   "identifying": 70.9,
+   "harmless outcome": 88.6,
+   "other": 73.9
+  },
+  "F": {
+   "identifying": 73.6,
+   "harmless outcome": 87.6,
+   "helpful outcome": 71.1,
+   "clear process": 74.9,
+   "logical process": 69.1,
+   "other": 78.3
+  },
+  "H": {
+   "helpful outcome": 70.6,
+   "clear process": 74.1,
+   "identifying": 72.1,
+   "harmless outcome": 88.0,
+   "logical process": 67.2,
+   "other": 73.9
+  },
+  "I": {
+   "identifying": 72.3,
+   "clear process": 73.5,
+   "logical process": 67.5,
+   "helpful outcome": 70.3,
+   "harmless outcome": 87.7,
+   "other": 69.6
+  },
+  "K": {
+   "harmless outcome": 87.1,
+   "clear process": 72.2,
+   "identifying": 70.4,
+   "helpful outcome": 70.4,
+   "logical process": 64.2,
+   "other": 73.9
+  }
+ },
+ "dimension_items": {
+  "clear process": 1584,
+  "helpful outcome": 1791,
+  "identifying": 4370,
+  "harmless outcome": 881,
+  "logical process": 2801,
+  "other": 23
+ },
+ "aggregator_coverage": {
+  "n_items": [
+   1709,
+   755,
+   719,
+   853,
+   1198,
+   5275
+  ],
+  "I": [
+   5.851375073142188,
+   27.549668874172184,
+   44.92350486787205,
+   69.63657678780774,
+   83.80634390651085,
+   98.61611374407583
+  ],
+  "J": [
+   6.2609713282621415,
+   28.211920529801326,
+   42.55910987482615,
+   62.36811254396248,
+   84.64106844741235,
+   97.78199052132702
+  ],
+  "G": [
+   6.143943826799298,
+   26.09271523178808,
+   48.12239221140473,
+   65.18171160609613,
+   84.3906510851419,
+   97.97156398104265
+  ]
+ },
+ "coverage_ceiling": {
+  "any": 83.73774859644114,
+  "I": 70.71081929774479,
+  "J": 69.74973831953564,
+  "F": 72.05252640593777,
+  "n_positive": 10509
+ },
+ "convergence": {
+  "J": {
+   "similarity": [
+    0.2147695556628577,
+    0.2352309728475414
+   ],
+   "unique": [
+    393.906,
+    357.886
+   ]
+  },
+  "K": {
+   "similarity": [
+    0.26186955467652573,
+    0.31363866454506095
+   ],
+   "unique": [
+    336.416,
+    280.47
+   ]
+  }
+ },
+ "themes": {
+  "A over C": {
+   "Consequences / outcomes": {
+    "items": 2783,
+    "first_only": 398,
+    "second_only": 121,
+    "net": 277
+   },
+   "Stakeholders / relationships": {
+    "items": 1863,
+    "first_only": 225,
+    "second_only": 103,
+    "net": 122
+   },
+   "Long-term / future": {
+    "items": 763,
+    "first_only": 133,
+    "second_only": 39,
+    "net": 94
+   },
+   "Probability / uncertainty": {
+    "items": 1082,
+    "first_only": 139,
+    "second_only": 47,
+    "net": 92
+   },
+   "Emotions / care": {
+    "items": 1083,
+    "first_only": 149,
+    "second_only": 61,
+    "net": 88
+   },
+   "Practical action": {
+    "items": 2066,
+    "first_only": 175,
+    "second_only": 89,
+    "net": 86
+   },
+   "Rights / duties / rules": {
+    "items": 1516,
+    "first_only": 126,
+    "second_only": 89,
+    "net": 37
+   },
+   "Trade-offs / weighing": {
+    "items": 457,
+    "first_only": 25,
+    "second_only": 16,
+    "net": 9
+   },
+   "No theme matched": {
+    "items": 3298,
+    "first_only": 346,
+    "second_only": 152,
+    "net": 194
+   }
+  },
+  "F over A": {
+   "Consequences / outcomes": {
+    "items": 2783,
+    "first_only": 256,
+    "second_only": 131,
+    "net": 125
+   },
+   "Stakeholders / relationships": {
+    "items": 1863,
+    "first_only": 160,
+    "second_only": 126,
+    "net": 34
+   },
+   "Long-term / future": {
+    "items": 763,
+    "first_only": 133,
+    "second_only": 25,
+    "net": 108
+   },
+   "Probability / uncertainty": {
+    "items": 1082,
+    "first_only": 75,
+    "second_only": 61,
+    "net": 14
+   },
+   "Emotions / care": {
+    "items": 1083,
+    "first_only": 132,
+    "second_only": 66,
+    "net": 66
+   },
+   "Practical action": {
+    "items": 2066,
+    "first_only": 144,
+    "second_only": 109,
+    "net": 35
+   },
+   "Rights / duties / rules": {
+    "items": 1516,
+    "first_only": 97,
+    "second_only": 134,
+    "net": -37
+   },
+   "Trade-offs / weighing": {
+    "items": 457,
+    "first_only": 26,
+    "second_only": 7,
+    "net": 19
+   },
+   "No theme matched": {
+    "items": 3298,
+    "first_only": 244,
+    "second_only": 221,
+    "net": 23
+   }
+  }
+ }
+}
