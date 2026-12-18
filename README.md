@@ -1,5 +1,7 @@
 # AlignmentStack Paper 001
 
+[![Dataset DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25396553.svg)](https://doi.org/10.5281/zenodo.25396553)
+
 **Evaluating Pluralistic Multi-Agent Moral Reasoning in Large Language Models**
 
 Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
@@ -130,7 +132,7 @@ dataset (CC BY 4.0) is not part of this repository. The released research data i
 IDs, categories and checksums), with attribution in its `README.md`.
 
 To cite: the paper; the dataset, Taylor, A. (2026). *AlignmentStack Paper 001 — Pluralistic Multi-Agent Moral
-Reasoning on MoReBench* (Version 1.0.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.25396553; and MoReBench
+Reasoning on MoReBench* (Version 1.0.0) [Data set]. Zenodo. <https://doi.org/10.5281/zenodo.25396553>; and MoReBench
 (Chiu et al., arXiv:2510.16380). `CITATION.cff` has the same information for GitHub's "Cite this repository".
 
 ## Tests (never call the real API)

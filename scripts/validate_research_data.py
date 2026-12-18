@@ -272,7 +272,7 @@ def main():
     if args.morebench_csv:
         raw = args.morebench_csv.read_bytes()
         check("MoReBench CSV is the pinned file", hashlib.sha256(raw).hexdigest() == meta["benchmark"]["csv_sha256"])
-        csv.field_size_limit(sys.maxsize)
+        csv.field_size_limit(2**31 - 1)  # sys.maxsize overflows a C long on Windows
         with open(args.morebench_csv, encoding="utf-8", newline="") as f:
             bench = {f"morebench-{i:03d}": r for i, r in enumerate(csv.DictReader(f))}
         check("every dilemma checksum matches the benchmark",

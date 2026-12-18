@@ -403,3 +403,24 @@ The code that writes the nine data files is unchanged from `b05c3cb` (the diff o
 **Manual.** The Zenodo record has no creator affiliation, keywords or related identifiers (the GitHub
 repository, MoReBench). These can be added by editing the record's metadata, without a new version or DOI.
 
+
+## 12. GitHub Actions on the pushed commit `17be3f2` (2026-12-18)
+
+The workflow `Reproduce the paper` ran on fresh GitHub-hosted machines, with the repository from github.com and the
+archive from the live Zenodo record. This is the first run of the full path, with no stand-ins.
+
+| Job | Result |
+|---|---|
+| Ubuntu, Python 3.12.16 | PASS: SHA-256 accepted; 30 of 30 checks; all 1,358 values; `captions.md`; 8 figures |
+| Ubuntu, Python 3.14.11 | PASS: the same |
+| Windows, Python 3.14.11 | PASS: the same (the encoding fix of section 10 works on Windows) |
+| Windows, Python 3.12.10 | FAIL, then fixed in the working tree: the first 25 checks and the pinned-CSV check passed. Then `csv.field_size_limit(sys.maxsize)` raised `OverflowError: Python int too large to convert to C long`, because a C long is 32 bits on Windows. The limit is now `2**31 - 1`; the largest field in the MoReBench CSV has 11,729 characters, so nothing else changes. To be confirmed by the next run. |
+| macOS, Python 3.12 and 3.14 | Not run: GitHub assigned no macOS runner (queued; the previous run reported "not acquired … capacity constraints") |
+
+**DOI links (automated).**
+- `https://doi.org/10.5281/zenodo.25396553` and the all-versions DOI `…25396552` both resolve to
+  `https://zenodo.org/records/25396553` (HTTP 200). DataCite lists both as `findable`.
+- The four DOI links in the compiled PDF and every DOI link in `README.md` (rendered by GitHub's Markdown API),
+  including the new DOI badge, point to `https://doi.org/10.5281/zenodo.25396553` or `…25396552`.
+- One README citation ended in a semicolon, which GitHub's autolinker would have made part of the link (HTTP
+  404). It is now written as `<https://doi.org/10.5281/zenodo.25396553>`.
