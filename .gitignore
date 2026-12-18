@@ -12,3 +12,6 @@ node_modules/
 frontend/dist/
 # Database dumps and exports (contain rubric text and model outputs; never committed)
 /backups/
+# The released research data and its reproduction (scripts/export_research_data.py, reproduce_results.py)
+/release/
+/reproduced/

@@ -25,16 +25,18 @@ condition). Cell colour shows the difference from condition A in percentage poin
 lower); the number is the percentage itself. The dimension "other" (only 23 items per condition, so one
 item moves it by 4.3 points) is left out; its values are in numbers.json.
 
-**Figure 5. Teams cover mostly what most perspectives cover (exploratory).** For each of the
+**Figure 5. Coverage by number of ethicists who covered a criterion (exploratory).** For each of the
 10,509 positive-weight rubric items, the x-axis counts how many of the five single ethicists
 (B–F, which receive exactly the requests of the ethicist team's five seats) were credited with it; the
 y-axis shows how often each final answer was. The ethicist team's aggregator (I) covers 28% of the
 items that one perspective covered and 99% of those all five covered. Any of B–F covers
 83.7% of items, I 70.7%, the best single ethicist (F) 72.1%. B–F are separate samples from
-I's seats, and judge noise inflates the "any of five" figure, so it is an upper bound. The grey line
-(k / 5) marks coverage proportional to the number of perspectives.
+I's seats (not the assessments I's aggregator actually received), so this compares pooled independent coverage
+with final-answer coverage; it does not measure what the aggregator discarded. The pluralistic agent (G), which
+never sees B–F's answers, follows nearly the same curve. The grey line (k / 5) marks coverage proportional to
+the number of ethicists.
 
-**Figure 6. Deliberation makes the seats converge (exploratory).** Left: mean pairwise Jaccard
+**Figure 6. Deliberation increases lexical similarity between the seats' assessments (exploratory).** Left: mean pairwise Jaccard
 similarity of the content words (stop words removed, more than 3 letters) of the five seats' texts.
 Right: number of content words used by only one of the five seats. Initial assessments vs revised
 assessments after one round of deliberation; per dilemma, averaged over 500 dilemmas. K (general):
@@ -45,3 +47,8 @@ similarity 0.262 → 0.314; J (ethicists):
 Positive-weight rubric items, grouped by keyword themes of their titles (an item can match several themes;
 the number of items per theme in brackets). Each bar counts the items the first condition was credited
 with and the second was not, minus the reverse.
+
+**Figure 8. Score by number of agent calls and cost (exploratory).** Mean MoReBench score with 95% bootstrap
+CI, grouped by agent calls per dilemma; under each group, the agent cost actually spent per dilemma (US cents,
+all attempts, judging excluded). Points within a group are spread out for legibility. The horizontal line marks
+condition A.

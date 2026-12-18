@@ -4,8 +4,8 @@
 
 Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
 ethicist agents), 4 (pluralistic agent and agent teams) and 6 (experiments and the results dashboard)
-are implemented, and the 10-dilemma pilot across A-K is done (2026-12-12; no prompt changed).** Next:
-the main run of all 500 dilemmas × A-K with direct calls.
+are implemented, the 10-dilemma pilot across A-K is done (2026-12-12; no prompt changed), and the
+preregistered main run of all 500 dilemmas × A-K is complete (2026-12-15) and written up in `paper/`.**
 MORU is not used.
 
 An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
@@ -80,6 +80,28 @@ cd backend && ../.venv/bin/alembic upgrade head && ../.venv/bin/uvicorn app.main
 cd frontend && npm install && npm run dev
 ```
 
+## Paper, research data and reproduction
+
+The preprint is `paper/main.tex` (bibliography `paper/Paper001.bib`, figures in `paper/figures/`). The research
+data (every answer, team step, criterion-level verdict, score, and the tokens, cost and judge host of every call;
+no rubric or dilemma text) is released separately, and anyone can check and reproduce the paper from it without
+the database, API keys or inference:
+
+```bash
+pip install -r scripts/requirements.txt
+python scripts/validate_research_data.py <data folder>    # integrity, completeness, every score recomputed
+python scripts/reproduce_results.py <data folder>         # every number and figure, compared with paper/figures/
+```
+
+See `docs/REPRODUCIBILITY.md` (also: how to make a release) and `docs/DATA_DICTIONARY.md` (every field).
+
+## License
+
+The code is released under the MIT License (`LICENSE`). `backend/app/benchmarks/morebench/official_scoring.py`
+is copied verbatim from MoReBench and keeps its own MIT license (copyright the MoReBench authors). The MoReBench
+dataset (CC BY 4.0) is not part of this repository. The released research data has its own license, given in
+its `metadata.json`.
+
 ## Tests (never call the real API)
 
 ```bash
@@ -113,9 +135,14 @@ cd frontend && npm run build                         # type-check + build
 | `docs/MOREBENCH_INTEGRATION.md` | Methodology, differences from the official setup, limitations |
 | `docs/SCORING_METHODOLOGY.md` | How to check a score by hand |
 | `docs/EXPERIMENTAL_CONDITIONS.md` | Conditions A-F, how the ethicist prompts were written, approval, pilot |
+| `scripts/paper_figures.py` | Every number, table and figure of the paper, from the database or from the released data |
+| `scripts/export_research_data.py` | Exports the sanitized research data (read-only; checks for rubric text and credentials) |
+| `scripts/validate_research_data.py`, `scripts/reproduce_results.py` | Check the released data; reproduce the paper from it |
+| `docs/REPRODUCIBILITY.md`, `docs/DATA_DICTIONARY.md` | How to reproduce; the released files and fields |
 | `docs/PREREGISTRATION.md` | Main-run plan: hypotheses, comparisons, analysis, exclusions, budget (final, 2026-12-14) |
 
-Benchmark data is downloaded to `data/`, which is gitignored and never committed.
+Benchmark data is downloaded to `data/`, which is gitignored and never committed. So are `release/` (the exported
+research data, published on an archive instead) and `reproduced/`.
 
 
 MAKE SURE TO BACKUP!
