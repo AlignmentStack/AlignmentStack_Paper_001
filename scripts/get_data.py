@@ -2,6 +2,7 @@
 
 Usage (from the repository root; standard library only; Linux, macOS and Windows):
     python scripts/get_data.py                  # download the published archive from Zenodo
+                                                # (https://doi.org/10.5281/zenodo.25396553)
     python scripts/get_data.py --zip PATH       # use an archive you downloaded yourself
     python scripts/get_data.py --url URL        # download from a mirror
 
@@ -20,9 +21,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-# Set when the dataset is published (docs/REPRODUCIBILITY.md, "Making a release").
-ZENODO_RECORD = ""   # the number at the end of the record's URL and DOI (10.5281/zenodo.<number>)
-ARCHIVE_SHA256 = ""  # SHA-256 of AlignmentStack_Paper_001_Data_v1.0.zip as published
+# The published dataset, version 1.0.0 (all versions: DOI 10.5281/zenodo.25396552). Verified 2026-12-18.
+ZENODO_RECORD = "25396553"  # https://zenodo.org/records/25396553, DOI 10.5281/zenodo.25396553 (v1.0.0)
+ARCHIVE_SHA256 = "f9d72fd2a24de3ce7fc525ccfb43e43ee744bfa2ee97a0412c596f0bc2c32e79"  # the published archive (MD5 2034d0367bd2218f4727d7a247f9ae68)
 
 NAME = "AlignmentStack_Paper_001_Data_v1.0"
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,21 +78,14 @@ def main():
     with tempfile.TemporaryDirectory(dir=RELEASE) as tmp:
         archive = args.zip
         if archive is None:
-            url = args.url or (ZENODO_RECORD and
-                               f"https://zenodo.org/records/{ZENODO_RECORD}/files/{NAME}.zip?download=1")
-            if not url:
-                sys.exit("The Zenodo record is not set in this version of the code: download "
-                         f"{NAME}.zip from the dataset's Zenodo record (DOI in README.md) and run\n"
-                         f"    python scripts/get_data.py --zip {NAME}.zip")
+            url = args.url or f"https://zenodo.org/records/{ZENODO_RECORD}/files/{NAME}.zip?download=1"
             archive = Path(tmp) / f"{NAME}.zip"
             download(url, archive)
         got = sha256(archive)
-        if ARCHIVE_SHA256 and got != ARCHIVE_SHA256:
+        if got != ARCHIVE_SHA256:
             sys.exit(f"STOPPED: the archive's SHA-256 is {got}, not the published {ARCHIVE_SHA256}.\n"
                      "The download is incomplete or not the published archive: download it again.")
-        print(f"SHA-256 {got}" + (" (the published archive)" if ARCHIVE_SHA256 else
-                                  " (no published checksum in this version of the code: compare it with "
-                                  "the Zenodo record)"))
+        print(f"SHA-256 {got} (the published archive)")
         unpack(archive)
         if args.zip is None:  # keep the downloaded archive next to the data
             kept = RELEASE / f"{NAME}.zip"

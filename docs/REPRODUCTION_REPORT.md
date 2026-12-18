@@ -261,8 +261,8 @@ included.
 
 ## 8. Not verified, and known limitations
 
-- **Upload and publication.** Nothing was uploaded or published: no Zenodo record, DOI, GitHub release
-  `v1.0.0` or arXiv submission. The paper's dataset DOI is still a placeholder.
+- **Publication.** At the time of sections 1–9, nothing was published. The dataset has since been published on
+  Zenodo (section 11). The GitHub release `v1.0.0` and the arXiv submission are still to come.
 - **Other platforms.** macOS and Windows were not tested; only Linux x86-64.
 - **Network isolation.** The fully isolated run used Python 3.14.4. The 3.12 and 3.13 runs had network
   access.
@@ -331,7 +331,7 @@ commands, and reproduce the published statistical findings without spending anyt
   Windows variants.
 - **`.github/workflows/reproduce.yml` (new).** It runs those commands on fresh Linux, Windows and macOS
   machines with Python 3.12 and 3.14 on every push. It is free for public repositories and calls no AI
-  service. Until the Zenodo record is set in `get_data.py`, it reports that the data is not published.
+  service. (With the record now set in `get_data.py`, it always runs the full reproduction.)
 
 **Automated simulation** (scratch tooling; the real repository was not touched):
 - **Setup.** The intended release was committed and tagged `v1.0.0` in a throwaway copy (standing in for
@@ -353,6 +353,53 @@ commands, and reproduce the published statistical findings without spending anyt
 - **Zenodo URL format.** A real public Zenodo record was fetched with urllib in the
   `zenodo.org/records/<id>/files/<name>?download=1` format and returned ZIP bytes.
 
-**Not yet verified:** the real end-to-end path (github.com with tag `v1.0.0`, plus the real Zenodo record),
-and the Windows and macOS runs. These need the record to be published; the workflow then checks them on every
-push.
+**Not yet verified at the time:** the real Zenodo record (done in section 11), github.com with tag `v1.0.0`, and the
+Windows and macOS runs (the workflow checks them once pushed).
+
+## 11. The published dataset (2026-12-18, after publication on Zenodo)
+
+| | |
+|---|---|
+| Record | https://zenodo.org/records/25396553 (published, open access, CC BY 4.0, version 1.0.0, publication date 2026-12-18) |
+| DOI | `10.5281/zenodo.25396553` (this version); `10.5281/zenodo.25396552` (all versions) |
+| File | `AlignmentStack_Paper_001_Data_v1.0.zip`, 37,423,432 bytes |
+| MD5 | `2034d0367bd2218f4727d7a247f9ae68`: as listed by Zenodo and as computed from the download |
+| SHA-256 | `f9d72fd2a24de3ce7fc525ccfb43e43ee744bfa2ee97a0412c596f0bc2c32e79`: equal to section 2 |
+
+**Automated.**
+- **Download.** The archive was downloaded from `https://zenodo.org/records/25396553/files/…?download=1` into
+  a new empty directory. MD5 and SHA-256 were computed independently; both match, and the file is
+  byte-identical to the archive of section 2.
+- **Pinned in the code.** `scripts/get_data.py` now holds the record number and that SHA-256.
+- **Fresh-environment test.** This repeats section 10 with the real record (no stand-in for Zenodo):
+  - the code came from a throwaway copy of the intended `v1.0.0` commit, cloned with
+    `git clone --branch v1.0.0`;
+  - the README's quick start was run as published in an empty environment;
+  - `get_data.py` downloaded the archive from zenodo.org and accepted its SHA-256;
+  - the quick start exited 0 in 53 seconds, with no default-encoding use in the project's code.
+- **The same offline** (sandbox: no network, no `/home`):
+  - 25 of 25 checks; 30 of 30 with the MoReBench CSV;
+  - `PASS numbers.json: all 1358 values match`; `PASS captions.md`; 0 discrepancies;
+  - `numbers.json` and `captions.md` byte-identical;
+  - 8 of 8 PNG figures byte-identical; 8 of 8 PDF figures identical apart from `CreationDate`.
+- **Paper tables.** 611 of 611 cells match the results reproduced from the Zenodo download.
+- **Paper build.** Two builds, each 30 pages with 0 errors, 0 undefined citations or references, 0 overfull or
+  underfull boxes, no missing files and all 8 figures:
+  - a full build with BibTeX (0 warnings);
+  - an arXiv-style build from `main.tex`, `main.bbl` and `figures/` only.
+
+  There are no placeholders left. The dataset DOI is a clickable link in four places (data statement,
+  bibliography entry, appendix).
+
+**Provenance of the published archive.** It is the archive of section 2. Its `metadata.json` records
+`exported_with_commit = b05c3cb`. The export also included changes that were uncommitted at the time and are
+part of release `v1.0.0`, which affected only:
+- the dataset's `README.md` (MoReBench attribution and citation);
+- `metadata.json` (creator, MoReBench license and citation);
+- `DATA_DICTIONARY.md` (the `cost_usd` description).
+
+The code that writes the nine data files is unchanged from `b05c3cb` (the diff of `scripts/export_research_data.py` touches only the README template and `metadata.json`). Two exports made at different times gave byte-identical data files.
+
+**Manual.** The Zenodo record has no creator affiliation, keywords or related identifiers (the GitHub
+repository, MoReBench). These can be added by editing the record's metadata, without a new version or DOI.
+

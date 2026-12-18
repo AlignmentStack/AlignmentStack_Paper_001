@@ -1,5 +1,5 @@
 # Reproduces the paper's results on fresh machines, the way an independent researcher would: the public
-# repository, the published Zenodo dataset and the commands of README.md "Reproduce the paper".
+# repository, the published Zenodo dataset (doi:10.5281/zenodo.25396553) and the commands of README.md "Reproduce the paper".
 # No database, Docker, API key or inference: free downloads (PyPI, Zenodo, MoReBench) and two scripts.
 name: Reproduce the paper
 
@@ -16,38 +16,28 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.12", "3.14"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Is the dataset published?
-        id: data
-        run: |
-          python -c "import sys; sys.path.insert(0, 'scripts'); import get_data; print('published=' + ('true' if get_data.ZENODO_RECORD else 'false'))" >> "$GITHUB_OUTPUT"
-      - name: Not yet
-        if: steps.data.outputs.published != 'true'
-        run: echo "::notice::ZENODO_RECORD is not set in scripts/get_data.py yet, so there is nothing to download."
       - name: Install
-        if: steps.data.outputs.published == 'true'
         run: python -m pip install -r scripts/requirements.txt
       - name: Download the data and the benchmark
-        if: steps.data.outputs.published == 'true'
         run: |
           python scripts/get_data.py
           python scripts/download_morebench.py
       - name: Validate
-        if: steps.data.outputs.published == 'true'
         run: python scripts/validate_research_data.py --morebench-csv data/morebench/morebench_public.csv
       - name: Reproduce
-        if: steps.data.outputs.published == 'true'
         run: python scripts/reproduce_results.py
       - name: Keep the reproduced results
-        if: always() && steps.data.outputs.published == 'true'
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
           name: reproduced-${{ matrix.os }}-py${{ matrix.python }}
           path: reproduced/

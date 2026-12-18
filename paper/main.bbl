@@ -1,4 +1,4 @@
-\begin{thebibliography}{33}
+\begin{thebibliography}{34}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -174,10 +174,17 @@ Taylor Sorensen, Jared Moore, Jillian Fisher, Mitchell Gordon, Niloofar
 \newblock \emph{arXiv preprint arXiv:2402.05070}, 2024.
 \newblock URL \url{https://arxiv.org/abs/2402.05070}.
 
-\bibitem[Taylor(2026)]{taylor2026protocol}
+\bibitem[Taylor(2026{\natexlab{a}})]{taylor2026data}
+Alex Taylor.
+\newblock {AlignmentStack Paper 001 --- Pluralistic Multi-Agent Moral Reasoning
+  on MoReBench}.
+\newblock Zenodo, dataset, version 1.0.0, December 2026{\natexlab{a}}.
+\newblock URL \url{https://doi.org/10.5281/zenodo.25396553}.
+
+\bibitem[Taylor(2026{\natexlab{b}})]{taylor2026protocol}
 Alex Taylor.
 \newblock {AlignmentStack} paper 001: Preregistration for the main run.
-\newblock GitHub, commit 84e8ec4, December 2026.
+\newblock GitHub, commit 84e8ec4, December 2026{\natexlab{b}}.
 \newblock December 14, 2026.
 
 \bibitem[Wang et~al.(2024{\natexlab{a}})Wang, Wang, Athiwaratkun, Zhang, and

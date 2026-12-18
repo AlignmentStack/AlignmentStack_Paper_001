@@ -32,8 +32,6 @@
         frame=single, rulecolor=\color{black!25}, xleftmargin=0.5em, xrightmargin=0.5em,
         breakatwhitespace=true, upquote=true}
 
-% Placeholders for the researcher to fill in before release.
-\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
 % A difference with its 95% CI: \dci{+0.01}{-0.68}{+0.72}
 \newcommand{\dci}[3]{$#1$ [$#2$,\,$#3$]}
 
@@ -849,7 +847,8 @@ natural next steps.
 The preregistration is commit \texttt{84e8ec4}, which every run of the main experiment recorded.
 
 \textbf{Data.} The research data of the main experiment are archived separately as
-\path{AlignmentStack_Paper_001_Data}, version~1.0, at \fillin{dataset DOI}, under the Creative Commons
+\path{AlignmentStack_Paper_001_Data}, version~1.0.0, on Zenodo at
+\href{https://doi.org/10.5281/zenodo.25396553}{doi:10.5281/zenodo.25396553} \citep{taylor2026data}, under the Creative Commons
 Attribution 4.0 International license (CC BY 4.0). They contain all 5,500 final answers with their scores; the teams' 10,000 initial assessments, 5,000
 deliberations (each seat's cross-examination and revised assessment) and 2,000 aggregator outputs; all 125,950
 criterion-level verdicts, with MoReBench's criterion IDs, weights and dimensions and the host that served each
@@ -864,8 +863,10 @@ responses (the judge requests contain the rubric text), the judge's reasoning, e
 is given for each failed call), application logs, credentials, the database itself, and the pilot and development
 experiments. The original database is kept in encrypted storage.
 
-\textbf{Independent checks.} Three scripts in the repository, described in \path{docs/REPRODUCIBILITY.md}, need
-only Python with numpy and matplotlib: no database, API key or inference.
+\textbf{Independent checks.} The scripts in the repository, described in \path{docs/REPRODUCIBILITY.md}, need
+only Python with numpy and matplotlib: no database, API key or inference. \path{scripts/get_data.py} downloads the
+archive from Zenodo and unpacks it only if its SHA-256 equals that of the published archive
+(\path{f9d72fd2a24de3ce7fc525ccfb43e43ee744bfa2ee97a0412c596f0bc2c32e79}).
 \path{scripts/validate_research_data.py} checks the files' integrity and completeness and recomputes each of the
 5,500 scores and per-dimension scores from its verdicts with the official MoReBench scoring code. It also checks that
 every team output and every verdict comes from a successful call of the right kind, and that costs and counts add up.
@@ -911,13 +912,15 @@ Agent & \texttt{gpt-6-luna}, OpenAI Responses API, reasoning effort medium, max 
 Judge & \path{openai/gpt-oss-120b} via OpenRouter, temperature 1, top-$p$ 1, reasoning effort high, max tokens
 10,500, \texttt{provider.require\_parameters = true} \\
 Code & commit \texttt{84e8ec4} for every run \\
-Released data & \path{AlignmentStack_Paper_001_Data} v1.0, \fillin{dataset DOI}, CC BY 4.0: 13 files (160\,MB), of which
+Released data & \path{AlignmentStack_Paper_001_Data} v1.0.0, Zenodo,
+\href{https://doi.org/10.5281/zenodo.25396553}{doi:10.5281/zenodo.25396553}, CC BY 4.0: 13 files (160\,MB), of which
 \path{final_answers.jsonl} (5,500), \path{intermediate_assessments.jsonl} (10,000), \texttt{deliberations.jsonl}
 (5,000), \texttt{aggregations.jsonl} (2,000), \path{criterion_judgements.csv} (125,950), \texttt{scores.csv}
 (5,500), \path{resource_usage.csv} (148,997 calls), \path{judge_providers.csv}, \path{experiment_config.json},
 \texttt{metadata.json}, a data dictionary and checksums \\
-Checking and reproducing & \texttt{python} \path{scripts/validate_research_data.py} \texttt{<data>} (25 checks with
-the MoReBench CSV, 20 without); \texttt{python} \path{scripts/reproduce_results.py} \texttt{<data>} (redraws every
+Checking and reproducing & \texttt{python} \path{scripts/get_data.py} (downloads the archive from Zenodo and checks
+its SHA-256); \texttt{python} \path{scripts/validate_research_data.py} (30 checks with the MoReBench CSV, 25
+without); \texttt{python} \path{scripts/reproduce_results.py} (redraws every
 figure and compares all 1,358 values behind them and the tables, within a relative tolerance of $10^{-9}$) \\
 Bootstrap & 10,000 resamples of dilemmas, \texttt{numpy.random.default\_rng(20261214)}; the main analysis is drawn
 first, then the analysis without development dilemmas; the exploratory analyses of \S\ref{sec:more} use a second

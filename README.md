@@ -29,7 +29,11 @@ On Windows, use `python` instead of `python3`. The last lines should be `25 of 2
 `PASS  numbers.json: all 1358 values match` and `PASS  captions.md`. The figures, `numbers.json` and
 `captions.md` are written to `reproduced/`.
 
-- Dataset: `AlignmentStack_Paper_001_Data_v1.0` on Zenodo (DOI: assigned on publication), CC BY 4.0.
+- Dataset: *AlignmentStack Paper 001 — Pluralistic Multi-Agent Moral Reasoning on MoReBench*, version 1.0.0, Zenodo,
+  [doi:10.5281/zenodo.25396553](https://doi.org/10.5281/zenodo.25396553) (all versions:
+  [doi:10.5281/zenodo.25396552](https://doi.org/10.5281/zenodo.25396552)), CC BY 4.0. The file is
+  `AlignmentStack_Paper_001_Data_v1.0.zip`, 37,423,432 bytes, SHA-256
+  `f9d72fd2a24de3ce7fc525ccfb43e43ee744bfa2ee97a0412c596f0bc2c32e79` (MD5 `2034d0367bd2218f4727d7a247f9ae68`).
 - To also check the data against the MoReBench benchmark itself (5 more checks, also free), see
   `docs/REPRODUCIBILITY.md`, which also has the expected output and troubleshooting.
 - `docs/REPRODUCTION_REPORT.md` records the last independent verification.
@@ -112,8 +116,8 @@ cd frontend && npm install && npm run dev
 
 The preprint is `paper/main.tex` (bibliography `paper/Paper001.bib`, figures in `paper/figures/`). The research
 data (every answer, team step, criterion-level verdict, score, and the tokens, cost and judge host of every call;
-no rubric or dilemma text) is released separately on Zenodo as `AlignmentStack_Paper_001_Data_v1.0.zip`
-(DOI: assigned on publication). To reproduce the paper from it, see "Reproduce the paper" above. See `docs/REPRODUCIBILITY.md` (step by step, expected output, troubleshooting, validating against MoReBench,
+no rubric or dilemma text) is published separately on Zenodo as `AlignmentStack_Paper_001_Data_v1.0.zip`
+([doi:10.5281/zenodo.25396553](https://doi.org/10.5281/zenodo.25396553)). To reproduce the paper from it, see "Reproduce the paper" above. See `docs/REPRODUCIBILITY.md` (step by step, expected output, troubleshooting, validating against MoReBench,
 making a release), `docs/DATA_DICTIONARY.md` (every field) and `docs/REPRODUCTION_REPORT.md` (the last
 independent verification).
 
@@ -125,8 +129,9 @@ dataset (CC BY 4.0) is not part of this repository. The released research data i
 (see its `metadata.json`). It is derived in part from MoReBench (criterion IDs, weights and dimensions, dilemma
 IDs, categories and checksums), with attribution in its `README.md`.
 
-To cite: the paper; the dataset (Alex Taylor, *AlignmentStack_Paper_001_Data* v1.0, Zenodo, DOI assigned on
-publication); and MoReBench (Chiu et al., arXiv:2510.16380).
+To cite: the paper; the dataset, Taylor, A. (2026). *AlignmentStack Paper 001 — Pluralistic Multi-Agent Moral
+Reasoning on MoReBench* (Version 1.0.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.25396553; and MoReBench
+(Chiu et al., arXiv:2510.16380). `CITATION.cff` has the same information for GitHub's "Cite this repository".
 
 ## Tests (never call the real API)
 

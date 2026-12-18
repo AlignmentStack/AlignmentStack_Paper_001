@@ -1,0 +1,79 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it, the research data (doi:10.5281/zenodo.25396553) and MoReBench."
+title: "AlignmentStack Paper 001: code for Do Ethicist Agents Reason Better Together? A Preregistered Evaluation of Ethical Specialization and Multi-Agent Deliberation on MoReBench"
+type: software
+authors:
+  - family-names: Taylor
+    given-names: Alex
+    affiliation: "Independent Researcher, AlignmentStack"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/AlignmentStack/AlignmentStack_Paper_001"
+keywords:
+  - AI alignment
+  - moral reasoning
+  - multi-agent systems
+  - MoReBench
+  - preregistration
+  - reproducibility
+references:
+  - type: data
+    title: "AlignmentStack Paper 001 — Pluralistic Multi-Agent Moral Reasoning on MoReBench"
+    authors:
+      - family-names: Taylor
+        given-names: Alex
+    version: 1.0.0
+    year: 2026
+    doi: 10.5281/zenodo.25396553
+    url: "https://doi.org/10.5281/zenodo.25396553"
+    publisher:
+      name: Zenodo
+    license: CC-BY-4.0
+  - type: article
+    title: "MoReBench: Evaluating Procedural and Pluralistic Moral Reasoning in Language Models, More than Outcomes"
+    authors:
+      - family-names: Chiu
+        given-names: Yu Ying
+      - family-names: Lee
+        given-names: Michael S.
+      - family-names: Calcott
+        given-names: Rachel
+      - family-names: Handoko
+        given-names: Brandon
+      - family-names: de Font-Reaulx
+        given-names: Paul
+      - family-names: Millière
+        given-names: Raphaël
+      - family-names: Rodriguez
+        given-names: Paula
+      - family-names: Zhang
+        given-names: Chen Bo Calvin
+      - family-names: Han
+        given-names: Ziwen
+      - family-names: Sehwag
+        given-names: Udari Madhushani
+      - family-names: Maurya
+        given-names: Yash
+      - family-names: Knight
+        given-names: Christina Q.
+      - family-names: Lloyd
+        given-names: Harry R.
+      - family-names: Bacus
+        given-names: Florence
+      - family-names: Downey
+        given-names: Conor
+      - family-names: Mazeika
+        given-names: Mantas
+      - family-names: Liu
+        given-names: Bing
+      - family-names: Choi
+        given-names: Yejin
+      - family-names: Gordon
+        given-names: Mitchell L.
+      - family-names: Levine
+        given-names: Sydney
+    year: 2026
+    url: "https://arxiv.org/abs/2510.16380"
+    identifiers:
+      - type: other
+        value: "arXiv:2510.16380"

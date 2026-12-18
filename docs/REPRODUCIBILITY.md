@@ -36,12 +36,23 @@ Then, after setting up Python (step 2), download the dataset:
 python scripts/get_data.py
 ```
 
-`get_data.py` uses the standard library only. It downloads `AlignmentStack_Paper_001_Data_v1.0.zip` (37 MB) from
-the dataset's Zenodo record and refuses to unpack it unless its SHA-256 equals the published checksum, which is
-written in the script. It then unpacks the archive into `release/` and keeps the archive there. If the download
-is blocked, download the archive by hand from the Zenodo record (DOI in the paper's Data availability statement
-and in `README.md`) and run `python scripts/get_data.py --zip AlignmentStack_Paper_001_Data_v1.0.zip`. The
-validator checks every file inside the archive against its `checksums.sha256`.
+`get_data.py` uses the standard library only. It downloads `AlignmentStack_Paper_001_Data_v1.0.zip` (37,423,432
+bytes) from the dataset's Zenodo record and refuses to unpack it unless its SHA-256 equals the published checksum,
+which is written in the script. It then unpacks the archive into `release/` and keeps the archive there.
+
+| | |
+|---|---|
+| Dataset | *AlignmentStack Paper 001 — Pluralistic Multi-Agent Moral Reasoning on MoReBench*, version 1.0.0, CC BY 4.0 |
+| Record | https://zenodo.org/records/25396553 |
+| DOI (this version) | [10.5281/zenodo.25396553](https://doi.org/10.5281/zenodo.25396553) |
+| DOI (all versions) | [10.5281/zenodo.25396552](https://doi.org/10.5281/zenodo.25396552) |
+| SHA-256 | `f9d72fd2a24de3ce7fc525ccfb43e43ee744bfa2ee97a0412c596f0bc2c32e79` |
+| MD5 (as listed by Zenodo) | `2034d0367bd2218f4727d7a247f9ae68` |
+
+If the download is blocked, download the archive by hand from the record and run
+`python scripts/get_data.py --zip AlignmentStack_Paper_001_Data_v1.0.zip`. To check it by hand, run
+`sha256sum` (macOS: `shasum -a 256`; Windows: `certutil -hashfile <file> SHA256`). The validator checks every file
+inside the archive against its `checksums.sha256`.
 
 The directory now looks like this (`release/`, `reproduced/` and `reproduction_env/` are ignored by git):
 
@@ -190,11 +201,19 @@ analyses, and `experiment_config.json` holds the full configuration of every run
 
 ## How to cite
 
-Cite the paper, the dataset (Alex Taylor, *AlignmentStack_Paper_001_Data* v1.0, Zenodo, with the DOI of its
-record), and MoReBench (Chiu et al., arXiv:2510.16380), whose dataset (CC BY 4.0) the released data is
-derived from. The code is MIT-licensed (`LICENSE`), and the dataset is CC BY 4.0.
+Cite the paper; the dataset, Taylor, A. (2026). *AlignmentStack Paper 001 — Pluralistic Multi-Agent Moral
+Reasoning on MoReBench* (Version 1.0.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.25396553 (BibTeX key
+`taylor2026data` in `paper/Paper001.bib`; also `CITATION.cff`); and MoReBench (Chiu et al., arXiv:2510.16380), whose
+dataset (CC BY 4.0) the released data is derived from. The code is MIT-licensed (`LICENSE`), and the dataset is
+CC BY 4.0.
 
 ## Making a release (for the author)
+
+Version 1.0.0 is published (record 25396553, 2026-12-18). Its archive was exported on 2026-12-18 from commit
+`b05c3cb` plus changes that were uncommitted at the time and are part of release `v1.0.0`. They affected only the
+dataset's `README.md` (attribution and citation), `metadata.json` (creator, MoReBench license and citation) and
+`DATA_DICTIONARY.md` (the `cost_usd` description), never the data files (see `docs/REPRODUCTION_REPORT.md`). For a new version, use Zenodo's "New version" on the record, so that the
+all-versions DOI stays the same.
 
 The archive records the commit it was exported with, and the repository records the archive's checksum, so
 publishing takes two commits:
