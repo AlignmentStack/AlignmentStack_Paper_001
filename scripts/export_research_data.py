@@ -243,7 +243,7 @@ def main():
         "models": {"agent": "gpt-6-luna (OpenAI), reasoning effort medium",
                    "judge": "openai/gpt-oss-120b via OpenRouter, temperature 1, reasoning effort high"},
         "counts": counts,
-        "license": "NOT YET CHOSEN: set by the author before publication",
+        "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); code: MIT",
         "not_included": ["rubric text (criterion titles): use the MoReBench dataset at the pinned revision",
                          "dilemma text: use the MoReBench dataset (each answer carries the dilemma's SHA-256)",
                          "raw API requests and responses, and the judge's reasoning text",

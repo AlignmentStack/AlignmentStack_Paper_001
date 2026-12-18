@@ -41,8 +41,9 @@ released files, then compares the result with the committed `paper/figures/numbe
 resamples, seed 20261214), the sensitivity analyses (without the 26 dilemmas seen during development;
 MoReBench-Hard), the per-dimension results, the exploratory analyses (interaction, F - B, categories,
 coverage, lexical similarity, themes), the resource tables, the judge-host check, and all eight figures.
-It reports PASS only if every value matches to within 1e-9. On the released v1.0 data all 1,358 values match
-exactly.
+It reports PASS only if every value matches within a relative tolerance of 1e-9. On the released v1.0 data all
+1,358 values matched within that tolerance, and in a clean-environment test (no network, database or `.env`) the
+regenerated `numbers.json` and `captions.md` were byte-identical to the committed ones.
 
 The figure PDFs are not compared byte for byte, because they embed their creation time.
 
@@ -81,5 +82,4 @@ python scripts/reproduce_results.py release/AlignmentStack_Paper_001_Data_v1.0
 Export after committing, so that `metadata.json` records the commit the release was made with. The export
 reads the database only, and stops without writing anything if a rubric title or a credential would end up
 in the files. `release/` and `reproduced/` are ignored by git: the data is published on Zenodo (or a
-similar archive), not in the repository. Set the license in `metadata.json` (the exporter's `license`
-field) before publishing.
+similar archive), not in the repository, under CC BY 4.0 (the exporter writes this into `metadata.json`).

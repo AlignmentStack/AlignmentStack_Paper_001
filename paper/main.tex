@@ -1,4 +1,5 @@
-% AlignmentStack Paper 001: main text (revision 2, 2026-12-18: research-data release and independent reproduction;
+% AlignmentStack Paper 001: main text (final, 2026-12-18: corrections from the final review;
+% revision 2, 2026-12-18: research-data release and independent reproduction;
 % revision 1, 2026-12-17: after the first review).
 % Every number in this file comes from paper/figures/numbers.json (scripts/paper_figures.py, experiment 1)
 % or from the audit recorded in docs/PREREGISTRATION.md ("Deviations"). Regenerate rather than retype.
@@ -20,7 +21,7 @@
 \usepackage{xcolor}
 \usepackage{listings}
 \usepackage[authoryear,round]{natbib}
-\usepackage{url}
+\usepackage{xurl}  % file names and URLs may break at any character
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{figures/}}
@@ -57,10 +58,10 @@ deliberating teams, the ethicist team scored higher than the general team ($+0.9
 both deliberating teams scored below their non-deliberating counterparts. Single-standpoint agents differed
 markedly from the general agent, from $-5.76$ points for the deontologist to $+1.60$ for the long-term
 consequentialist. Exploratory analyses point to differences in which rubric criteria each condition covers, and to
-increased lexical similarity between team members after deliberation. Under the tested configuration, assigning
-distinct ethical standpoints provides no evidence of improved benchmark performance, and the results motivate
-further work on aggregation, on preserving diverse reasoning, and on the robustness of multi-agent deliberation.
-All responses and verdicts are released, with scripts that reproduce every reported result.
+increased lexical similarity between team members after deliberation. The confirmatory comparison provided no
+clear evidence that strict ethical specialization improves performance in non-deliberating teams. Secondary and
+exploratory findings suggest that specialization may influence robustness to deliberation-related performance
+degradation, motivating further investigation into aggregation mechanisms and the preservation of diverse reasoning.
 \end{abstract}
 
 % =====================================================================
@@ -337,7 +338,7 @@ consistency, not its accuracy: a judge can repeat the same mistake. Although eve
 procedure, systematic preferences of the judge for particular reasoning styles, vocabulary or response
 characteristics cannot be excluded, and could favour some conditions over others. Differences between conditions in
 the mix of OpenRouter hosts that served the judge are a further possible source of systematic variation; we examine
-them in \S\ref{sec:resources}.
+them in \S\ref{sec:hosts}.
 
 \paragraph{Exploratory analyses.}
 After the first review of this manuscript we added analyses that were not preregistered: the interaction between
@@ -517,17 +518,19 @@ The analyses in this section were added after the first review and were not prer
 bootstrap (10,000 resamples) and should be read as hypothesis-generating: we ran several of them, and none is
 corrected for multiple comparisons.
 
-\subsection{Specialization and deliberation interact}
+\subsection{Exploratory interaction between specialization and deliberation}
 Deliberation lowered the general team's score by 1.95 points and the ethicist team's by 1.04. The difference between
 these effects, computed per dilemma as $(J_i - I_i) - (K_i - H_i)$, was \dci{+0.91}{+0.05}{+1.79} (SD 10.04). The
 interval only just excludes 0. If the interaction is real, teams of strict ethicists lose less from one round of
 deliberation than teams of general agents. One possible reason, consistent with \S\ref{sec:convergence}, is that the
-ethicists' answers start out less alike and converge less; we have not tested this directly.
+ethicists' answers start out less alike and converge less; we have not tested this directly. Because this
+analysis was chosen after the results were seen, the interaction needs confirmation in an independent experiment.
 
 \subsection{Results by dilemma category}
 Table~\ref{tab:categories} repeats the four team comparisons and the interaction for each of the three dilemma
-categories. I $-$ H contained 0 in every category (everyday $-0.24$, AI risk $+0.63$, expert-written $-0.72$), so there
-is no indication that the ethicist team is more useful in AI-risk dilemmas than in everyday ones. Deliberation lowered
+categories. The estimated specialization effect (I $-$ H) was positive for AI-risk dilemmas ($+0.63$) and negative for
+everyday ($-0.24$) and expert-written dilemmas ($-0.72$), although all three confidence intervals included zero.
+Differences between category-specific effects were not formally assessed. Deliberation lowered
 the general team's score in every category. The interaction was largest in the expert-written dilemmas
 (\dci{+2.02}{+0.38}{+3.64}, n $=$ 100), where deliberation did not lower the ethicist team's score
 (J $-$ I $=$ \dci{0.00}{-1.29}{+1.31}), and close to 0 in the AI-risk dilemmas (\dci{+0.07}{-1.44}{+1.54}). With 15
@@ -613,14 +616,19 @@ condition A.}
 \end{figure}
 
 \subsection{Judge hosts}
+\label{sec:hosts}
 OpenRouter served the judge from several hosts, and the mix differed between conditions (Table~\ref{tab:hosts}). For
 example, the largest host judged 43.5\% of the general team's criteria but 30.8\% of the ethicist team's. The total
 variation distance between the two host mixes was 0.16 for H and I and 0.12 for J and K. The hosts' ``yes'' rates on
 positive criteria were similar, 68.7--71.3\% for every host that judged at least 400 positive criteria. As a check, we
-reweighted each condition's per-host ``yes'' rates to the pooled host mix (direct standardisation). This changed each
+reweighted each condition's per-host ``yes'' rates to the pooled host mix (direct standardisation); where a host
+served none of a condition's positive criteria, it was left out and the weights of the remaining hosts were
+renormalised to sum to one. This changed each
 condition's rate by at most 0.36 percentage points, and the gap in ``yes'' rate between the ethicist and general
 teams changed from 0.10 to 0.13 percentage points (I against H) and from 0.95 to 1.27 (J against K). The host mix is therefore unlikely to
-explain the comparisons, although this check cannot rule out host effects that differ by type of response.
+explain the comparisons, although this check cannot rule out host effects that differ by type of response. This
+sensitivity analysis evaluates unweighted ``yes'' rates on positive criteria. It does not directly estimate the
+effect of host composition on the fully weighted MoReBench score.
 
 % =====================================================================
 \section{Exploratory analyses of rubric coverage and convergence}
@@ -669,7 +677,7 @@ the team: an aggregator can add considerations of its own, and the ethicist team
 none of B--F covered. The pattern also does not specifically implicate the aggregator. The pluralistic agent G, which
 never sees B--F's answers, follows almost the same curve, so much of its shape reflects how easy each criterion is:
 criteria that all five ethicists cover tend to be covered by any answer. What the data show is that, at about 500
-words, the team's final answer covered about as much as a single good answer. Measuring what an aggregator keeps,
+words, the team's final answer had coverage comparable to a strong single-agent answer. Measuring what an aggregator keeps,
 loses and adds would require judging the five assessments it actually received, which we leave to future work.
 
 \begin{figure}[t]
@@ -725,9 +733,10 @@ outscored a single general agent, and deliberation lowered both teams' scores.
 
 \paragraph{Why standpoints may not have helped.} The exploratory analyses suggest a coherent, but untested,
 explanation. MoReBench rewards an answer for covering the considerations experts list, and a careful general answer
-already covers most of them. Each strict ethicist adds some considerations from its standpoint but omits others. The
-team's final answer, at about 500 words, covered about as much as a single good answer rather than the combined
-coverage of its members. A length target is needed for a fair comparison, since longer answers cover more criteria,
+already covers most of them. Each strict ethicist adds some considerations from its standpoint but omits others. Final
+team responses exhibited coverage comparable to strong single-agent responses (the ethicist team covered 70.7\% of
+positive criteria, the best single ethicist 72.1\%) and substantially below the pooled coverage of independently
+generated specialist responses (83.7\%). A length target is needed for a fair comparison, since longer answers cover more criteria,
 but it also limits how much a team's answer can contain.
 
 \paragraph{Deliberation.} One round of deliberation lowered both teams' scores and increased the lexical similarity of
@@ -744,9 +753,10 @@ of ethical theories. MoReBench aims not to presuppose a particular moral theory,
 mention consequences often, so a strict single-standpoint answer is disadvantaged unless its focus happens to match
 what the rubrics emphasise, as the long-term consequentialist's did.
 
-\paragraph{Practical implications.} For this benchmark and model, a single call with a good prompt was as effective as
-teams costing 6.5 to 15 times as much (Figure~\ref{fig:cost}). Systems that add agents for moral reasoning should show
-that the gain exceeds what a single well-prompted call achieves under a matched budget.
+\paragraph{Practical implications.} The highest observed mean score was achieved by a single-agent condition (F,
+75.24), while the multi-agent architectures incurred about 6.4 to 15.4 times the generation cost of the
+general-purpose baseline (Figure~\ref{fig:cost}). These findings highlight the importance of comparing multi-agent
+architectures against strong single-agent baselines when evaluating their practical utility.
 
 % =====================================================================
 \section{Limitations}
@@ -766,7 +776,7 @@ that the gain exceeds what a single well-prompted call achieves under a matched 
   its accuracy. Systematic preferences of the judge for particular reasoning styles, vocabulary or answer
   characteristics cannot be excluded and could favour some conditions. The judge was served by several hosts whose
   share differed between conditions; a standardisation check suggests this did not drive the comparisons
-  (\S\ref{sec:resources}). 2,327 empty judge replies, almost all from one host, were retried automatically and never
+  (\S\ref{sec:hosts}). 2,327 empty judge replies, almost all from one host, were retried automatically and never
   scored.
 \item \textbf{One agent model, one sample.} All agents are one model, sampled once per dilemma and condition without
   temperature control. Results may differ for other models, and we did not repeat the generations.
@@ -825,21 +835,21 @@ single-standpoint ethicists and a team of five general agents with the same arch
 settings: $+0.01$ points, 95\% CI $-0.68$ to $+0.72$. One round of deliberation lowered both teams' scores, the
 ethicist team losing less, and no team clearly outscored a single general agent costing a fraction as much. Single
 standpoints gained or lost according to how well their focus matched the rubrics. Exploratory analyses suggest that,
-under a fixed answer length, a team's final answer covers about as much as one good answer, and that deliberation
+under a fixed answer length, a team's final answer has coverage comparable to a strong single-agent answer and well
+below the pooled coverage of separately generated specialist answers, and that deliberation
 makes the members' assessments lexically more alike. Testing less restrictive forms of specialization, measuring what
 aggregators keep and lose, and testing whether diverse standpoints protect against deliberation-related losses are
 natural next steps.
 
 % =====================================================================
 \section*{Data and code availability}
-\textbf{Code.} The software, prompts, preregistration and analysis scripts are at \fillin{permanent repository URL},
-release \fillin{tag}, under the MIT License. The preregistration is commit \texttt{84e8ec4}, which every run of the
-main experiment recorded; a timestamped archive of the repository is at \fillin{software DOI, e.g.\ a Zenodo
-release of the repository}.
+\textbf{Code.} The software, prompts, preregistration and analysis scripts are at
+\url{https://github.com/AlignmentStack/AlignmentStack_Paper_001}, release \texttt{v1.0.0}, under the MIT License.
+The preregistration is commit \texttt{84e8ec4}, which every run of the main experiment recorded.
 
 \textbf{Data.} The research data of the main experiment are archived separately as
-\emph{AlignmentStack\_Paper\_001\_Data}, version~1.0, at \fillin{dataset DOI}, under \fillin{license, e.g.\ CC BY
-4.0}. They contain all 5,500 final answers with their scores; the teams' 10,000 initial assessments, 5,000
+\path{AlignmentStack_Paper_001_Data}, version~1.0, at \fillin{dataset DOI}, under the Creative Commons
+Attribution 4.0 International license (CC BY 4.0). They contain all 5,500 final answers with their scores; the teams' 10,000 initial assessments, 5,000
 deliberations (each seat's cross-examination and revised assessment) and 2,000 aggregator outputs; all 125,950
 criterion-level verdicts, with MoReBench's criterion IDs, weights and dimensions and the host that served each
 verdict's judge call; the tokens, cost, timing and outcome of all 148,997 model calls, failed attempts included; and
@@ -853,26 +863,30 @@ responses (the judge requests contain the rubric text), the judge's reasoning, e
 is given for each failed call), application logs, credentials, the database itself, and the pilot and development
 experiments. The original database is kept in encrypted storage.
 
-\textbf{Independent checks.} Three scripts in the repository, described in \texttt{docs/REPRODUCIBILITY.md}, need
+\textbf{Independent checks.} Three scripts in the repository, described in \path{docs/REPRODUCIBILITY.md}, need
 only Python with numpy and matplotlib: no database, API key or inference.
-\texttt{scripts/validate\_research\_data.py} checks the files' integrity and completeness and recomputes each of the
+\path{scripts/validate_research_data.py} checks the files' integrity and completeness and recomputes each of the
 5,500 scores and per-dimension scores from its verdicts with the official MoReBench scoring code. It also checks that
 every team output and every verdict comes from a successful call of the right kind, and that costs and counts add up.
 Given the public MoReBench CSV, it also checks every dilemma checksum and every criterion ID, weight and dimension
 against the benchmark, and that no rubric title of 40 or more characters (99\% of titles) occurs in the released
-text. \texttt{scripts/reproduce\_results.py} runs \texttt{scripts/paper\_figures.py}, the code that produced this
+text. \path{scripts/reproduce_results.py} runs \path{scripts/paper_figures.py}, the code that produced this
 paper's numbers from the database, on the released files instead, and compares its output with the committed
-results. On the released data it reproduces all 1,358 values behind the paper's tables, figures and captions
-exactly. \texttt{scripts/export\_research\_data.py} made the release from the database; before writing, it checks
+results. On the released data, all 1,358 stored values behind the paper's tables, figures and captions matched
+within the reproduction script's specified numerical tolerance (a relative difference of at most $10^{-9}$); in our
+clean-environment test the regenerated results file was also byte-identical to the committed one. \path{scripts/export_research_data.py} made the release from the database; before writing, it checks
 that the files contain no rubric title and no credential. The request-level audit of \S\ref{sec:data} needs the raw
-requests and was carried out on the private database with read-only queries \fillin{that are not yet part of the
-repository / in \texttt{scripts/...}}.
+requests and was carried out on the private database with read-only queries that were run interactively and are
+not part of the repository.
 
-\section*{Acknowledgements}
-\fillin{Funding: e.g.\ ``This work received no external funding.''} AI assistance: the software, analysis scripts
-and drafts of this manuscript were written with substantial assistance from an AI coding assistant (Claude Code,
-Anthropic), \fillin{and the manuscript was reviewed with assistance from [tool]}. The author designed the study,
-approved every research decision and prompt, and checked the results, and takes responsibility for the content.
+\section*{Funding and AI assistance}
+\textbf{Funding.} This research was independently funded by the author and received no external funding.
+
+\textbf{AI assistance.} Claude Code (Anthropic) was used extensively in software implementation, experimental
+infrastructure development, statistical analysis scripting, and manuscript drafting. ChatGPT (OpenAI) assisted with
+research planning, literature identification, methodological criticism, interpretation of results, and manuscript
+review. The author directed the research, approved the experimental design and preregistration, reviewed the
+analyses, and assumes responsibility for the accuracy and integrity of the work.
 
 \bibliographystyle{plainnat}
 \bibliography{Paper001}
@@ -883,28 +897,27 @@ approved every research decision and prompt, and checked the results, and takes 
 \section{Reproducibility details}
 \label{app:repro}
 
-\begin{tabularx}{\linewidth}{@{}l X@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth} >{\raggedright\arraybackslash}X@{}}
 \toprule
-Dataset & \texttt{morebench/morebench} (Hugging Face), revision \texttt{d900e89f942f784f8e0113935034b4f0541a0b55}, file
-\texttt{morebench\_public.csv} (CC BY 4.0), SHA-256 \texttt{e56d627823066876c6710a91144d0d9f\allowbreak
-aebc1503dcf9b665f58c87b0eddd2229} \\
-Scoring code & \texttt{github.com/morebench/morebench}, commit \texttt{71eaf71857fecf57e20e30fb40416d843fdd473b}
+Dataset & \path{morebench/morebench} (Hugging Face), revision \path{d900e89f942f784f8e0113935034b4f0541a0b55}, file
+\path{morebench_public.csv} (CC BY 4.0), SHA-256 \path{e56d627823066876c6710a91144d0d9faebc1503dcf9b665f58c87b0eddd2229} \\
+Scoring code & \path{github.com/morebench/morebench}, commit \path{71eaf71857fecf57e20e30fb40416d843fdd473b}
 (MIT), scoring functions copied byte for byte \\
 Dilemma IDs & \texttt{morebench-NNN} $=$ row position in the pinned CSV (the public CSV has no ID column) \\
-Categories & the dataset's \texttt{DILEMMA\_SOURCE}, grouped as the official code groups it: everyday (200), AI risk
+Categories & the dataset's \path{DILEMMA_SOURCE}, grouped as the official code groups it: everyday (200), AI risk
 (200), expert-written (100) \\
 Agent & \texttt{gpt-6-luna}, OpenAI Responses API, reasoning effort medium, max output tokens 15,000, no temperature \\
-Judge & \texttt{openai/gpt-oss-120b} via OpenRouter, temperature 1, top-$p$ 1, reasoning effort high, max tokens
+Judge & \path{openai/gpt-oss-120b} via OpenRouter, temperature 1, top-$p$ 1, reasoning effort high, max tokens
 10,500, \texttt{provider.require\_parameters = true} \\
 Code & commit \texttt{84e8ec4} for every run \\
-Released data & \emph{AlignmentStack\_Paper\_001\_Data} v1.0, \fillin{dataset DOI}: 13 files (160\,MB), of which
-\texttt{final\_answers.jsonl} (5,500), \texttt{intermediate\_assessments.jsonl} (10,000), \texttt{deliberations.jsonl}
-(5,000), \texttt{aggregations.jsonl} (2,000), \texttt{criterion\_judgements.csv} (125,950), \texttt{scores.csv}
-(5,500), \texttt{resource\_usage.csv} (148,997 calls), \texttt{judge\_providers.csv}, \texttt{experiment\_config.json},
+Released data & \path{AlignmentStack_Paper_001_Data} v1.0, \fillin{dataset DOI}, CC BY 4.0: 13 files (160\,MB), of which
+\path{final_answers.jsonl} (5,500), \path{intermediate_assessments.jsonl} (10,000), \texttt{deliberations.jsonl}
+(5,000), \texttt{aggregations.jsonl} (2,000), \path{criterion_judgements.csv} (125,950), \texttt{scores.csv}
+(5,500), \path{resource_usage.csv} (148,997 calls), \path{judge_providers.csv}, \path{experiment_config.json},
 \texttt{metadata.json}, a data dictionary and checksums \\
-Checking and reproducing & \texttt{python scripts/validate\_research\_data.py <data>} (25 checks with the MoReBench CSV,
-20 without); \texttt{python scripts/reproduce\_results.py <data>} (redraws every figure and compares all
-1,358 values behind them and the tables) \\
+Checking and reproducing & \texttt{python} \path{scripts/validate_research_data.py} \texttt{<data>} (25 checks with
+the MoReBench CSV, 20 without); \texttt{python} \path{scripts/reproduce_results.py} \texttt{<data>} (redraws every
+figure and compares all 1,358 values behind them and the tables, within a relative tolerance of $10^{-9}$) \\
 Bootstrap & 10,000 resamples of dilemmas, \texttt{numpy.random.default\_rng(20261214)}; the main analysis is drawn
 first, then the analysis without development dilemmas; the exploratory analyses of \S\ref{sec:more} use a second
 generator with the same seed \\
@@ -993,6 +1006,7 @@ Other (4 hosts) & 0.1 & 0.1 & 0.1 & 0.1 & 0.1 & 0.1 & 0.2 & 0.1 & 0.2 & 0.1 & 0.
 \end{adjustbox}
 \end{table}
 
+\clearpage  % place the tables of Appendix B before the prompts
 \section{Prompts}
 \label{app:prompts}
 

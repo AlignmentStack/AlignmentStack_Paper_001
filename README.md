@@ -5,7 +5,7 @@
 Status: **Phases 1 (MoReBench integration), 2 (batch runs, gpt-oss-120b judge), 3 (five individual
 ethicist agents), 4 (pluralistic agent and agent teams) and 6 (experiments and the results dashboard)
 are implemented, the 10-dilemma pilot across A-K is done (2026-12-12; no prompt changed), and the
-preregistered main run of all 500 dilemmas × A-K is complete (2026-12-15) and written up in `paper/`.**
+preregistered main run of all 500 dilemmas × A-K ran from 2026-12-14 20:05 to 2026-12-17 00:42 UTC and is written up in `paper/`.**
 MORU is not used.
 
 An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
@@ -99,8 +99,8 @@ See `docs/REPRODUCIBILITY.md` (also: how to make a release) and `docs/DATA_DICTI
 
 The code is released under the MIT License (`LICENSE`). `backend/app/benchmarks/morebench/official_scoring.py`
 is copied verbatim from MoReBench and keeps its own MIT license (copyright the MoReBench authors). The MoReBench
-dataset (CC BY 4.0) is not part of this repository. The released research data has its own license, given in
-its `metadata.json`.
+dataset (CC BY 4.0) is not part of this repository. The released research data is licensed under CC BY 4.0
+(see its `metadata.json`).
 
 ## Tests (never call the real API)
 
