@@ -2,7 +2,8 @@
 
 Usage (no database, API key, network or inference needed; numpy and matplotlib only):
     pip install -r scripts/requirements.txt
-    python scripts/reproduce_results.py <data folder> [--out reproduced] [--expected paper/figures]
+    python scripts/reproduce_results.py [data folder] [--out reproduced] [--expected paper/figures]
+(the data folder defaults to release/AlignmentStack_Paper_001_Data_v1.0, where scripts/get_data.py puts it)
 
 Runs scripts/paper_figures.py on the released data (the same code that made the paper's figures from the
 database) and writes the figures, numbers.json and captions.md to --out. It then compares numbers.json
@@ -45,11 +46,14 @@ def compare(a, b, path="", out=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("folder", type=Path, help="the released data folder")
+    parser.add_argument("folder", type=Path, nargs="?", help="the released data folder",
+                        default=ROOT / "release" / "AlignmentStack_Paper_001_Data_v1.0")
     parser.add_argument("--out", type=Path, default=Path("reproduced"))
     parser.add_argument("--expected", type=Path, default=ROOT / "paper" / "figures")
     args = parser.parse_args()
 
+    if not args.folder.is_dir():
+        sys.exit(f"FAIL  no data folder at {args.folder}: run python scripts/get_data.py first, or pass the folder")
     subprocess.run([sys.executable, str(ROOT / "scripts" / "paper_figures.py"), "--release", str(args.folder),
                     "--out", str(args.out)], check=True)
     expected = json.loads((args.expected / "numbers.json").read_text(encoding="utf-8"))

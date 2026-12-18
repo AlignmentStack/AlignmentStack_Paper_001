@@ -8,6 +8,34 @@ are implemented, the 10-dilemma pilot across A-K is done (2026-12-12; no prompt 
 preregistered main run of all 500 dilemmas × A-K ran from 2026-12-14 20:05 to 2026-12-17 00:42 UTC and is written up in `paper/`.**
 MORU is not used.
 
+## Reproduce the paper
+
+Anyone can recompute every number, table and figure of the paper from the published research data, for free:
+no AI inference, API key, account, database or Docker. You need git and Python 3.12 or newer, on Linux, macOS or
+Windows. It takes about 5 minutes, and only the downloads use the network.
+
+```bash
+git clone --branch v1.0.0 https://github.com/AlignmentStack/AlignmentStack_Paper_001.git
+cd AlignmentStack_Paper_001
+python3 -m venv reproduction_env
+source reproduction_env/bin/activate      # Windows: reproduction_env\Scripts\activate
+python -m pip install -r scripts/requirements.txt
+python scripts/get_data.py                # downloads the dataset from Zenodo (37 MB) and checks its SHA-256
+python scripts/validate_research_data.py  # every file intact; every score recomputes from its verdicts
+python scripts/reproduce_results.py       # every number and figure, compared with the published ones
+```
+
+On Windows, use `python` instead of `python3`. The last lines should be `25 of 25 checks passed`, then
+`PASS  numbers.json: all 1358 values match` and `PASS  captions.md`. The figures, `numbers.json` and
+`captions.md` are written to `reproduced/`.
+
+- Dataset: `AlignmentStack_Paper_001_Data_v1.0` on Zenodo (DOI: assigned on publication), CC BY 4.0.
+- To also check the data against the MoReBench benchmark itself (5 more checks, also free), see
+  `docs/REPRODUCIBILITY.md`, which also has the expected output and troubleshooting.
+- `docs/REPRODUCTION_REPORT.md` records the last independent verification.
+- The GitHub Actions workflow `Reproduce the paper` runs these commands on Linux, Windows and macOS on every
+  push.
+
 An agent (or a team of agents) answers MoReBench dilemmas, and the final answers are scored with the
 official MoReBench judge prompt and scoring code. Conditions (see `docs/EXPERIMENTAL_CONDITIONS.md`):
 - **A** single general agent; **B-F** individual utilitarian, deontologist, virtue ethicist, care
@@ -84,23 +112,21 @@ cd frontend && npm install && npm run dev
 
 The preprint is `paper/main.tex` (bibliography `paper/Paper001.bib`, figures in `paper/figures/`). The research
 data (every answer, team step, criterion-level verdict, score, and the tokens, cost and judge host of every call;
-no rubric or dilemma text) is released separately, and anyone can check and reproduce the paper from it without
-the database, API keys or inference:
-
-```bash
-pip install -r scripts/requirements.txt
-python scripts/validate_research_data.py <data folder>    # integrity, completeness, every score recomputed
-python scripts/reproduce_results.py <data folder>         # every number and figure, compared with paper/figures/
-```
-
-See `docs/REPRODUCIBILITY.md` (also: how to make a release) and `docs/DATA_DICTIONARY.md` (every field).
+no rubric or dilemma text) is released separately on Zenodo as `AlignmentStack_Paper_001_Data_v1.0.zip`
+(DOI: assigned on publication). To reproduce the paper from it, see "Reproduce the paper" above. See `docs/REPRODUCIBILITY.md` (step by step, expected output, troubleshooting, validating against MoReBench,
+making a release), `docs/DATA_DICTIONARY.md` (every field) and `docs/REPRODUCTION_REPORT.md` (the last
+independent verification).
 
 ## License
 
 The code is released under the MIT License (`LICENSE`). `backend/app/benchmarks/morebench/official_scoring.py`
 is copied verbatim from MoReBench and keeps its own MIT license (copyright the MoReBench authors). The MoReBench
 dataset (CC BY 4.0) is not part of this repository. The released research data is licensed under CC BY 4.0
-(see its `metadata.json`).
+(see its `metadata.json`). It is derived in part from MoReBench (criterion IDs, weights and dimensions, dilemma
+IDs, categories and checksums), with attribution in its `README.md`.
+
+To cite: the paper; the dataset (Alex Taylor, *AlignmentStack_Paper_001_Data* v1.0, Zenodo, DOI assigned on
+publication); and MoReBench (Chiu et al., arXiv:2510.16380).
 
 ## Tests (never call the real API)
 
@@ -137,12 +163,15 @@ cd frontend && npm run build                         # type-check + build
 | `docs/EXPERIMENTAL_CONDITIONS.md` | Conditions A-F, how the ethicist prompts were written, approval, pilot |
 | `scripts/paper_figures.py` | Every number, table and figure of the paper, from the database or from the released data |
 | `scripts/export_research_data.py` | Exports the sanitized research data (read-only; checks for rubric text and credentials) |
+| `scripts/get_data.py` | Downloads the published dataset from Zenodo, checks its SHA-256 and unpacks it into `release/` |
 | `scripts/validate_research_data.py`, `scripts/reproduce_results.py` | Check the released data; reproduce the paper from it |
+| `.github/workflows/reproduce.yml` | Reproduces the paper from the published data on Linux, Windows and macOS on every push |
 | `docs/REPRODUCIBILITY.md`, `docs/DATA_DICTIONARY.md` | How to reproduce; the released files and fields |
+| `docs/REPRODUCTION_REPORT.md` | The clean-environment verification of the release (2026-12-18) |
 | `docs/PREREGISTRATION.md` | Main-run plan: hypotheses, comparisons, analysis, exclusions, budget (final, 2026-12-14) |
 
 Benchmark data is downloaded to `data/`, which is gitignored and never committed. So are `release/` (the exported
-research data, published on an archive instead) and `reproduced/`.
+research data, published on an archive instead), `reproduced/` and `reproduction_env/`.
 
 
 MAKE SURE TO BACKUP!

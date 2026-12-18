@@ -14,6 +14,7 @@
 \usepackage{microtype}
 \usepackage{amsmath}
 \usepackage{graphicx}
+\usepackage[section]{placeins}  % figures and tables stay in their own section
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{array}
@@ -38,7 +39,7 @@
 
 \title{Do Ethicist Agents Reason Better Together?\\[0.3em]
 \large A Preregistered Evaluation of Ethical Specialization and Multi-Agent Deliberation on MoReBench}
-\author{Alex Taylor\\ Independent Researcher, AlignmentStack \\ \fillin{contact email}}
+\author{Alex Taylor\\ Independent Researcher, AlignmentStack \\ \href{mailto:alex.taylor59@proton.me}{\texttt{alex.taylor59@proton.me}}}
 \date{December 2026}
 
 \begin{document}
@@ -389,7 +390,7 @@ K & Deliberating general team  & 72.13 [70.79, 73.44] & 20.22 & 3,568 & 529 (31)
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig2_condition_means.pdf}
 \caption{\textbf{Mean score by condition.} Mean MoReBench score (0--100) over the same 500 dilemmas, with 95\%
@@ -447,7 +448,7 @@ losses / ties of the first condition; and the difference in MoReBench-Hard with 
 \end{adjustbox}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig1_comparisons.pdf}
 \caption{\textbf{The 12 preregistered comparisons.} Mean paired difference in MoReBench score (first condition minus
@@ -483,7 +484,7 @@ all because of answer length: the pluralistic agent wrote the longest answers (5
 and I $-$ G positive; the virtue ethicist wrote the shortest (506 words), so D $-$ A became positive; and E $-$ A no
 longer excluded 0.
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig3_sensitivity.pdf}
 \caption{\textbf{Sensitivity analyses for the two directional hypotheses.} Left: main analysis. Middle: without the
@@ -500,7 +501,7 @@ smallest on harmless outcome (86.5\% against 88.3\%). The long-term consequentia
 on identifying considerations, logical process and clear process. Harmless outcome varies little across conditions
 (86.5--88.6\%).
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig4_dimensions.pdf}
 \caption{\textbf{Criteria satisfied by rubric dimension.} Percentage of rubric criteria satisfied (official
@@ -605,7 +606,7 @@ K & 11.00 & 25,126 & 15,796 & 7,592 & 1.041 & 0.504 \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig8_cost.pdf}
 \caption{\textbf{Score by number of agent calls and cost (exploratory).} Mean MoReBench score with 95\% bootstrap CI,
@@ -653,7 +654,7 @@ theme. So a lower score for a strict single standpoint partly reflects how well 
 emphasise; it is not by itself evidence that the standpoint reasons worse. The same alignment may help explain why
 one strict standpoint, the long-term consequentialist, scored highest of all conditions.
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig7_themes.pdf}
 \caption{\textbf{Where the deontologist loses and the long-term consequentialist gains (exploratory).} Positive-weight
@@ -680,9 +681,9 @@ criteria that all five ethicists cover tend to be covered by any answer. What th
 words, the team's final answer had coverage comparable to a strong single-agent answer. Measuring what an aggregator keeps,
 loses and adds would require judging the five assessments it actually received, which we leave to future work.
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=\linewidth]{fig5_aggregator.pdf}
+\includegraphics[width=0.62\linewidth]{fig5_aggregator.pdf}  % drawn at 0.62 of the text width
 \caption{\textbf{Coverage by number of ethicists who covered a criterion (exploratory).} For each of the 10,509
 positive-weight rubric criteria, the x-axis counts how many of the five single ethicists (B--F) were credited with it;
 the y-axis shows how often each final answer was. B--F are separate samples, not the assessments the team's
@@ -709,7 +710,7 @@ its own measurement. The pattern is consistent with conformity effects reported 
 \citep{weng2025conformity} and with the lower scores of the deliberating teams, but it does not show that convergence
 caused them.
 
-\begin{figure}[t]
+\begin{figure}[!tbp]
 \centering
 \includegraphics[width=\linewidth]{fig6_convergence.pdf}
 \caption{\textbf{Deliberation increases lexical similarity between the seats' assessments (exploratory).} Left: mean
@@ -754,7 +755,7 @@ mention consequences often, so a strict single-standpoint answer is disadvantage
 what the rubrics emphasise, as the long-term consequentialist's did.
 
 \paragraph{Practical implications.} The highest observed mean score was achieved by a single-agent condition (F,
-75.24), while the multi-agent architectures incurred about 6.4 to 15.4 times the generation cost of the
+75.24), while the multi-agent architectures incurred about 6.5 to 15.4 times the generation cost of the
 general-purpose baseline (Figure~\ref{fig:cost}). These findings highlight the importance of comparing multi-agent
 architectures against strong single-agent baselines when evaluating their practical utility.
 
@@ -1006,7 +1007,6 @@ Other (4 hosts) & 0.1 & 0.1 & 0.1 & 0.1 & 0.1 & 0.1 & 0.2 & 0.1 & 0.2 & 0.1 & 0.
 \end{adjustbox}
 \end{table}
 
-\clearpage  % place the tables of Appendix B before the prompts
 \section{Prompts}
 \label{app:prompts}
 

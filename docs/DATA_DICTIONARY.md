@@ -100,7 +100,7 @@ final answer in characters and in whitespace-separated words), `response_truncat
 | api_status, incomplete_reason, truncated | as the API reported them |
 | input_tokens, cached_input_tokens | input tokens, and how many of them were cached |
 | output_tokens, reasoning_tokens | output tokens (including reasoning), and how many were reasoning |
-| cost_usd | cost from the token counts at the prices in experiment_config.json |
+| cost_usd | the cost used for the budget and in the paper. Agent calls: the token counts at the prices in experiment_config.json. Judge calls: the cost OpenRouter reported for the call (hosts charge different prices, so this is not the configured price times the tokens); a failed judge call for which OpenRouter reported no usage has cost 0 |
 | reported_cost_usd | the cost OpenRouter reported (judge calls), if any |
 | served_by | the host OpenRouter reported (judge calls) |
 
@@ -119,9 +119,9 @@ seed, number of resamples and the dilemmas seen during development.
 
 ## metadata.json
 
-Name, version, export time and the commit it was exported with; the pinned MoReBench dataset and code
-(repository, revision, CSV SHA-256); the models; the counts of every file and the total costs; the license;
-the list of what is not included.
+Name, version, creator, export time and the commit it was exported with; the pinned MoReBench dataset and code
+(repository, revision, CSV SHA-256, license, citation); the models; the counts of every file and the total costs;
+the license; the list of what is not included.
 
 ## checksums.sha256
 

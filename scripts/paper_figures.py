@@ -662,7 +662,7 @@ def main():
                "interaction_J-I_minus_K-H": interaction, "F_minus_B": f_minus_b, "by_category": by_category,
                "category_n": dict(collections.Counter(cat_of.values())), "resources_per_dilemma": resources,
                "agent_tokens_per_call": per_call, "judge_hosts": judge_hosts}
-    (OUT / "numbers.json").write_text(json.dumps(numbers, indent=1))
+    (OUT / "numbers.json").write_text(json.dumps(numbers, indent=1), encoding="utf-8", newline="\n")
     write_captions(numbers)
     print(f"wrote {len(list(OUT.glob('fig*.pdf')))} figures (.pdf + .png), numbers.json and captions.md to {OUT}")
 
@@ -727,7 +727,7 @@ CI, grouped by agent calls per dilemma; under each group, the agent cost actuall
 all attempts, judging excluded). Points within a group are spread out for legibility. The horizontal line marks
 condition A.
 """
-    (OUT / "captions.md").write_text(text_)
+    (OUT / "captions.md").write_text(text_, encoding="utf-8", newline="\n")  # same bytes on every OS
 
 
 if __name__ == "__main__":

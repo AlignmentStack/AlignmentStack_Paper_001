@@ -1,7 +1,8 @@
 """Validate the released research data of Paper 001 (made by scripts/export_research_data.py).
 
 Usage (no database, API key or network needed; numpy only):
-    python scripts/validate_research_data.py <data folder> [--morebench-csv path/to/morebench_public.csv]
+    python scripts/validate_research_data.py [data folder] [--morebench-csv path/to/morebench_public.csv]
+(the data folder defaults to release/AlignmentStack_Paper_001_Data_v1.0, where scripts/get_data.py puts it)
 
 Checks that the files are intact and complete, and that they are consistent with one another: every one of
 the 5,500 scores recomputes from its criterion-level verdicts with the official MoReBench scoring code, every
@@ -18,6 +19,7 @@ import collections
 import csv
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +38,15 @@ SEATS = {"H": GENERAL_SEATS, "K": GENERAL_SEATS, "I": ETHICIST_SEATS, "J": ETHIC
 CALLS = {**{c: 1 for c in "ABCDEFG"}, "H": 6, "I": 6, "J": 11, "K": 11}
 MIN_TITLE_CHARS = 40
 TOL = 1e-9
+SENSITIVE = {  # nothing like these may occur in any released file
+    "API key": r"\bsk-[A-Za-z0-9_\-]{20,}|\bsk-or-v1-[0-9a-f]{16,}",
+    "key variable": r"OPENAI_API_KEY|OPENROUTER_API_KEY",
+    "database URL": r"postgres(?:ql)?(?:\+\w+)?://\S+",
+    "bearer token": r"Bearer\s+[A-Za-z0-9._\-]{20,}",
+    "e-mail address": r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}",
+    "private file path": r"(?<![\w.])/(?:home|Users|root)/\w+|\b[A-Za-z]:\\{1,2}Users\\",
+    "stack trace": r"Traceback \(most recent call last\)",
+}
 
 results = []
 
@@ -46,8 +57,14 @@ def check(name: str, ok: bool, detail: str = ""):
 
 
 def jsonl(folder, name):
+    rows = []
     with open(folder / name, encoding="utf-8") as f:
-        return [json.loads(line) for line in f]
+        for i, line in enumerate(f, 1):
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as e:
+                raise ValueError(f"{name}, line {i}: not valid JSON ({e.msg})") from None
+    return rows
 
 
 def table(folder, name):
@@ -57,17 +74,19 @@ def table(folder, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("folder", type=Path)
+    parser.add_argument("folder", type=Path, nargs="?", default=ROOT / "release" / "AlignmentStack_Paper_001_Data_v1.0")
     parser.add_argument("--morebench-csv", type=Path, help="the public MoReBench CSV, for the benchmark checks")
     args = parser.parse_args()
     d = args.folder
 
     # ---- files ----
+    if not d.is_dir():
+        sys.exit(f"FAIL  no data folder at {d}: run python scripts/get_data.py first, or pass the folder")
     missing = [n for n in FILES + ["checksums.sha256"] if not (d / n).exists()]
     check("all files present", not missing, ", ".join(missing))
     if missing:
         sys.exit(1)
-    sums = dict(reversed(line.split("  ", 1)) for line in (d / "checksums.sha256").read_text().splitlines())
+    sums = dict(reversed(line.split("  ", 1)) for line in (d / "checksums.sha256").read_text(encoding="utf-8").splitlines())
     bad = [n for n, h in sums.items() if hashlib.sha256((d / n).read_bytes()).hexdigest() != h]
     unlisted = sorted({p.name for p in d.iterdir()} - set(sums) - {"checksums.sha256"})
     check("checksums match", not bad and set(FILES) <= set(sums), ", ".join(bad) or f"{len(sums)} files")
@@ -89,6 +108,26 @@ def main():
               n["criterion_judgements"], n["model_calls"]],
           f"{len(answers)} answers, {len(verdicts)} verdicts, {len(usage)} calls")
 
+    # ---- identifiers and references ----
+    outputs = assess + delib + aggr
+    unique = {"evaluation_id": [a["evaluation_id"] for a in answers], "output_id": [o["output_id"] for o in outputs],
+              "criterion_judgement_id": [v["criterion_judgement_id"] for v in verdicts],
+              "call_id": [u["call_id"] for u in usage]}
+    dup = [k for k, v in unique.items() if len(v) != len(set(v))]
+    check("identifiers are unique", not dup, ", ".join(dup) or ", ".join(unique))
+    ev = {a["evaluation_id"]: a for a in answers}
+    call_ids = {int(u["call_id"]) for u in usage}
+    same = lambda r, eid: eid in ev and (r["condition"], r["scenario_id"]) == (  # noqa: E731
+        ev[eid]["condition"], ev[eid]["scenario_id"])
+    broken = (sum(not same(o, o["evaluation_id"]) or o["model_call_id"] not in call_ids for o in outputs)
+              + sum(not same(v, int(v["evaluation_id"])) or int(v["judge_call_id"]) not in call_ids for v in verdicts)
+              + sum(not same(u, int(u["evaluation_id"])) for u in usage)
+              + sum(not same(r, int(r["evaluation_id"])) for r in scores))
+    check("every output, verdict, call and score refers to an existing answer (same condition and dilemma) and call",
+          broken == 0, f"{broken} broken references" if broken else "")
+    if dup or broken:  # the checks below look rows up by these keys
+        sys.exit("\nstopped: identifiers or references are broken, so the remaining checks cannot be run")
+
     # ---- completeness and pairing ----
     by_cond = collections.defaultdict(set)
     for a in answers:
@@ -100,7 +139,6 @@ def main():
     check("no answer or team output truncated, every answer completed",
           not any(a["response_truncated"] for a in answers) and all(a["status"] == "completed" for a in answers)
           and not any(o["truncated"] for o in assess + delib + aggr))
-    ev = {a["evaluation_id"]: a for a in answers}
     check("scores.csv agrees with final_answers.jsonl",
           len(scores) == len(answers) and all(
               float(r["score"]) == ev[int(r["evaluation_id"])]["score"]
@@ -123,8 +161,11 @@ def main():
           f"largest difference {worst:.1e}")
     check("every per-dimension score recomputes", dim_bad == 0, f"{dim_bad} answers differ" if dim_bad else "")
     rule = lambda w, j: ("yes" in j.strip().lower() and w > 0) or ("no" in j.strip().lower() and w < 0)  # noqa: E731
+    odd = [v for v in verdicts if v["judgement"].strip().lower().rstrip(".") not in ("yes", "no")]
     check("'credited' follows the official rule",
-          all((v["credited"] == "true") == rule(int(v["weight"]), v["judgement"]) for v in verdicts))
+          all((v["credited"] == "true") == rule(int(v["weight"]), v["judgement"]) for v in verdicts),
+          f"{len(odd)} verdict(s) neither yes nor no, scored as the official code scores them: "
+          + ", ".join(f"{v['condition']} {v['scenario_id']} credited={v['credited']}" for v in odd[:5]))
     keys = collections.Counter((v["evaluation_id"], v["position"]) for v in verdicts)
     check("one verdict per criterion position", max(keys.values()) == 1)
     rubric = collections.defaultdict(set)
@@ -181,6 +222,31 @@ def main():
     check("failed calls counted", sum(u["succeeded"] != "true" for u in usage) == n["failed_model_calls"],
           f"{n['failed_model_calls']} failed attempts, retried")
 
+    # ---- configuration and provenance ----
+    runs = config["runs"]
+    snaps = [r["config_snapshot"] for r in runs]
+    commits = {r["git_commit"] for r in runs} | {a["git_commit"] for a in answers}
+    models = {u["purpose"] == "judge": set() for u in usage}
+    for u in usage:
+        models[u["purpose"] == "judge"].add(u["model"])
+    run_letter = {r["condition"][0]: r["condition"] for r in runs}
+    dev = set(config["analysis"]["dev_seen_dilemmas"])
+    check("11 completed runs, one commit, one agent and one judge model, as configured",
+          sorted(run_letter) == list(CONDITIONS) and len(runs) == len(CONDITIONS)
+          and all(r["status"] == "completed" for r in runs) and len(commits) == 1
+          and commits == set(config["preregistration_commit"])
+          and models == {False: {snaps[0]["agent_model_id"]}, True: {snaps[0]["judge_model_id"]}}
+          and all((sn["agent_model_id"], sn["judge_model_id"], sn["reasoning_effort"], sn["judge_temperature"],
+                   sn["morebench_csv_sha256"]) == (snaps[0]["agent_model_id"], snaps[0]["judge_model_id"],
+                                                    snaps[0]["reasoning_effort"], snaps[0]["judge_temperature"],
+                                                    meta["benchmark"]["csv_sha256"]) for sn in snaps)
+          and all(a["run_condition"] == run_letter[a["condition"]] for a in answers),
+          f"commit {next(iter(commits))[:7]}, agent {snaps[0]['agent_model_id']}, judge {snaps[0]['judge_model_id']}")
+    check("dev_seen marks exactly the dilemmas listed in experiment_config.json",
+          all(a["dev_seen"] == (a["scenario_id"] in dev) for a in answers)
+          and all((r["dev_seen"] == "true") == (r["scenario_id"] in dev) for r in scores) and dev <= ids,
+          f"{len(dev)} dilemmas")
+
     # ---- derived table ----
     prov = collections.defaultdict(lambda: [0, 0, 0])
     for v in verdicts:
@@ -193,6 +259,14 @@ def main():
           {(r["condition"], r["judge_host"]): [int(r["verdicts"]), int(r["positive_items"]),
                                                int(r["yes_on_positive_items"])] for r in providers}
           == {k: v for k, v in prov.items()})
+
+    # ---- nothing sensitive in any file ----
+    found = []
+    for name in FILES:
+        content = (d / name).read_text(encoding="utf-8")
+        found += [f"{what} in {name}" for what, pattern in SENSITIVE.items() if re.search(pattern, content)]
+    check("no API key, credential, database URL, e-mail address, private path or stack trace in any file",
+          not found, "; ".join(found))
 
     # ---- against the benchmark itself (optional) ----
     if args.morebench_csv:
@@ -234,4 +308,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        # a file that cannot be read, or a row with a missing or malformed field
+        print(f"FAIL  validation stopped: {type(e).__name__}: {e}")
+        sys.exit(1)

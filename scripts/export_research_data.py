@@ -233,13 +233,16 @@ def main():
     metadata = {
         "name": NAME, "version": VERSION, "title": "Research data for: Do Ethicist Agents Reason Better Together? "
         "A Preregistered Evaluation of Ethical Specialization and Multi-Agent Deliberation on MoReBench",
+        "creator": "Alex Taylor (Independent Researcher, AlignmentStack)",
         "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": {"experiment_id": args.experiment, "experiment_name": exp["name"],
                    "exported_with_commit": git_head(), "database": "private; not released"},
         "benchmark": {"name": "MoReBench (public set)", "dataset_repo": rc.MOREBENCH_DATASET_REPO,
                       "dataset_revision": rc.MOREBENCH_DATASET_REVISION, "csv_file": rc.MOREBENCH_CSV_FILENAME,
                       "csv_sha256": rc.MOREBENCH_CSV_SHA256, "code_repo": rc.MOREBENCH_CODE_REPO,
-                      "code_commit": rc.MOREBENCH_CODE_COMMIT},
+                      "code_commit": rc.MOREBENCH_CODE_COMMIT, "license": "CC BY 4.0 (dataset); MIT (code)",
+                      "citation": "Chiu et al., MoReBench: Evaluating Procedural and Pluralistic Moral Reasoning "
+                                  "in Language Models, More than Outcomes, arXiv:2510.16380"},
         "models": {"agent": "gpt-6-luna (OpenAI), reasoning effort medium",
                    "judge": "openai/gpt-oss-120b via OpenRouter, temperature 1, reasoning effort high"},
         "counts": counts,
@@ -328,7 +331,24 @@ Check and reproduce (from the code repository; no database, API key or inference
     python scripts/validate_research_data.py <this folder>
     python scripts/reproduce_results.py <this folder>
 
-License: see metadata.json.
+## License and attribution
+
+This dataset is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The code that made and
+checks it is MIT-licensed (code repository: https://github.com/AlignmentStack/AlignmentStack_Paper_001).
+
+It is derived in part from MoReBench (Chiu et al., "MoReBench: Evaluating Procedural and Pluralistic Moral
+Reasoning in Language Models, More than Outcomes", arXiv:2510.16380; dataset `morebench/morebench` on Hugging
+Face), which is licensed under CC BY 4.0. Derived from MoReBench are the criterion IDs, weights and dimensions,
+the dilemma IDs, categories and checksums, and the keyword themes of the rubric items; the model answers respond
+to MoReBench dilemmas. No MoReBench rubric or dilemma text is included. Changes: rubric items were scored by a
+model judge, and their titles were replaced by keyword themes.
+
+Model outputs: answers by gpt-6-luna (OpenAI); verdicts by gpt-oss-120b (Apache 2.0), served via OpenRouter.
+
+## Citation
+
+Please cite the paper and this dataset: Alex Taylor, *{name}* v{version} (2026), with the DOI of its Zenodo
+record, and MoReBench (arXiv:2510.16380).
 """
 
 if __name__ == "__main__":

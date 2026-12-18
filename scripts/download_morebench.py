@@ -1,7 +1,7 @@
 """Download MoReBench at the pinned revisions into data/morebench/ and verify checksums.
 
-Usage (from the repository root):
-    .venv/bin/python scripts/download_morebench.py
+Usage (from the repository root; standard library only, no API key):
+    python scripts/download_morebench.py
 
 Downloads:
   - morebench_public.csv (dataset, CC-BY-4.0) at the pinned Hugging Face revision
@@ -12,13 +12,16 @@ Downloads:
 The data/ directory is gitignored: we do not commit benchmark rubrics.
 """
 import hashlib
+import os
 import sys
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from app import research_config as rc  # noqa: E402
-from app.config import DATA_DIR  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+from app import research_config as rc  # noqa: E402  (constants only: runs with the standard library alone)
+
+DATA_DIR = Path(os.getenv("DATA_DIR", ROOT / "data"))  # as in app/config.py, without reading .env
 
 CODE_RAW = f"https://raw.githubusercontent.com/morebench/morebench/{rc.MOREBENCH_CODE_COMMIT}"
 FILES = {

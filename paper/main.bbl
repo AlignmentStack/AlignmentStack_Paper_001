@@ -1,0 +1,272 @@
+\begin{thebibliography}{33}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Alexander and Moore(2024)]{alexander2024deontology}
+Larry Alexander and Michael Moore.
+\newblock Deontological ethics.
+\newblock In Edward~N. Zalta and Uri Nodelman, editors, \emph{The {Stanford}
+  Encyclopedia of Philosophy}. Metaphysics Research Lab, Stanford University,
+  2024.
+\newblock URL \url{https://plato.stanford.edu/entries/ethics-deontological/}.
+
+\bibitem[Chen et~al.(2024)Chen, Chi, Wang, and Zhou]{chen2024order}
+Xinyun Chen, Ryan~A. Chi, Xuezhi Wang, and Denny Zhou.
+\newblock Premise order matters in reasoning with large language models.
+\newblock \emph{arXiv preprint arXiv:2402.08939}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2402.08939}.
+
+\bibitem[Chiu et~al.(2026)Chiu, Lee, Calcott, Handoko, de~Font-Reaulx,
+  Milli{\`e}re, Rodriguez, Zhang, Han, Sehwag, Maurya, Knight, Lloyd, Bacus,
+  Downey, Mazeika, Liu, Choi, Gordon, and Levine]{chiu2026morebench}
+Yu~Ying Chiu, Michael~S. Lee, Rachel Calcott, Brandon Handoko, Paul
+  de~Font-Reaulx, Rapha{\"e}l Milli{\`e}re, Paula Rodriguez, Chen Bo~Calvin
+  Zhang, Ziwen Han, Udari~Madhushani Sehwag, Yash Maurya, Christina~Q. Knight,
+  Harry~R. Lloyd, Florence Bacus, Conor Downey, Mantas Mazeika, Bing Liu, Yejin
+  Choi, Mitchell~L. Gordon, and Sydney Levine.
+\newblock {MoReBench}: Evaluating procedural and pluralistic moral reasoning in
+  language models, more than outcomes.
+\newblock \emph{arXiv preprint arXiv:2510.16380v2}, 2026.
+\newblock URL \url{https://arxiv.org/abs/2510.16380}.
+
+\bibitem[Choi et~al.(2025)Choi, Zhu, and Li]{choi2025vote}
+Hyeong~Kyu Choi, Xiaojin Zhu, and Sharon Li.
+\newblock Debate or vote: Which yields better decisions in multi-agent large
+  language models?
+\newblock \emph{arXiv preprint arXiv:2508.17536}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2508.17536}.
+
+\bibitem[Du et~al.(2023)Du, Li, Torralba, Tenenbaum, and
+  Mordatch]{du2023debate}
+Yilun Du, Shuang Li, Antonio Torralba, Joshua~B. Tenenbaum, and Igor Mordatch.
+\newblock Improving factuality and reasoning in language models through
+  multiagent debate.
+\newblock \emph{arXiv preprint arXiv:2305.14325}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2305.14325}.
+
+\bibitem[Dubois et~al.(2024)Dubois, Galambosi, Liang, and
+  Hashimoto]{dubois2024length}
+Yann Dubois, Bal{\'a}zs Galambosi, Percy Liang, and Tatsunori~B. Hashimoto.
+\newblock Length-controlled {AlpacaEval}: A simple way to debias automatic
+  evaluators.
+\newblock \emph{arXiv preprint arXiv:2404.04475}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2404.04475}.
+
+\bibitem[Efron(1979)]{efron1979bootstrap}
+Bradley Efron.
+\newblock Bootstrap methods: Another look at the jackknife.
+\newblock \emph{The Annals of Statistics}, 7\penalty0 (1):\penalty0 1--26,
+  1979.
+\newblock \doi{10.1214/aos/1176344552}.
+
+\bibitem[Estornell and Liu(2024)]{estornell2024debate}
+Andrew Estornell and Yang Liu.
+\newblock Multi-{LLM} debate: Framework, principals, and interventions.
+\newblock In \emph{Advances in Neural Information Processing Systems 37
+  (NeurIPS)}, 2024.
+\newblock URL
+  \url{https://proceedings.nips.cc/paper_files/paper/2024/file/32e07a110c6c6acf1afbf2bf82b614ad-Paper-Conference.pdf}.
+
+\bibitem[Greaves and MacAskill(2021)]{greaves2021longtermism}
+Hilary Greaves and William MacAskill.
+\newblock The case for strong longtermism.
+\newblock GPI Working Paper 5-2021, Global Priorities Institute, University of
+  Oxford, 2021.
+
+\bibitem[Hendrycks et~al.(2020)Hendrycks, Burns, Basart, Critch, Li, Song, and
+  Steinhardt]{hendrycks2020values}
+Dan Hendrycks, Collin Burns, Steven Basart, Andrew Critch, Jerry Li, Dawn Song,
+  and Jacob Steinhardt.
+\newblock Aligning {AI} with shared human values.
+\newblock \emph{arXiv preprint arXiv:2008.02275}, 2020.
+\newblock URL \url{https://arxiv.org/abs/2008.02275}.
+
+\bibitem[Hursthouse and Pettigrove(2026)]{hursthouse2026virtue}
+Rosalind Hursthouse and Glen Pettigrove.
+\newblock Virtue ethics.
+\newblock In Edward~N. Zalta and Uri Nodelman, editors, \emph{The {Stanford}
+  Encyclopedia of Philosophy}. Metaphysics Research Lab, Stanford University,
+  2026.
+\newblock URL \url{https://plato.stanford.edu/entries/ethics-virtue/}.
+
+\bibitem[Irving et~al.(2018)Irving, Christiano, and Amodei]{irving2018debate}
+Geoffrey Irving, Paul Christiano, and Dario Amodei.
+\newblock {AI} safety via debate.
+\newblock \emph{arXiv preprint arXiv:1805.00899}, 2018.
+\newblock URL \url{https://arxiv.org/abs/1805.00899}.
+
+\bibitem[Keshmirian et~al.(2025)Keshmirian, Baltaji, Hemmatian, Asghari, and
+  Varshney]{keshmirian2025utilitarian}
+Anita Keshmirian, Razan Baltaji, Babak Hemmatian, Hadi Asghari, and Lav~R.
+  Varshney.
+\newblock Many {LLMs} are more utilitarian than one.
+\newblock \emph{arXiv preprint arXiv:2507.00814}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2507.00814}.
+
+\bibitem[Liu et~al.(2024)Liu, Lin, Hewitt, Paranjape, Bevilacqua, Petroni, and
+  Liang]{liu2024lost}
+Nelson~F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua,
+  Fabio Petroni, and Percy Liang.
+\newblock Lost in the middle: How language models use long contexts.
+\newblock \emph{Transactions of the Association for Computational Linguistics},
+  12:\penalty0 157--173, 2024.
+\newblock \doi{10.1162/tacl_a_00638}.
+
+\bibitem[MacAskill et~al.(2020)MacAskill, Bykvist, and
+  Ord]{macaskill2020uncertainty}
+William MacAskill, Krister Bykvist, and Toby Ord.
+\newblock \emph{Moral Uncertainty}.
+\newblock Oxford University Press, 2020.
+
+\bibitem[Newberry and Ord(2021)]{newberry2021parliament}
+Toby Newberry and Toby Ord.
+\newblock The parliamentary approach to moral uncertainty.
+\newblock Technical Report 2021-2, Future of Humanity Institute, University of
+  Oxford, 2021.
+
+\bibitem[{OpenAI}(2025)]{openai2025oss}
+{OpenAI}.
+\newblock gpt-oss-120b \& gpt-oss-20b model card.
+\newblock \emph{arXiv preprint arXiv:2508.10925}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2508.10925}.
+
+\bibitem[Sander-Staudt(n.d.)]{sanderCare}
+Maureen Sander-Staudt.
+\newblock Care ethics.
+\newblock Internet Encyclopedia of Philosophy, n.d.
+\newblock URL \url{https://iep.utm.edu/care-ethics/}.
+
+\bibitem[Sinnott-Armstrong(2023)]{sinnott2023consequentialism}
+Walter Sinnott-Armstrong.
+\newblock Consequentialism.
+\newblock In Edward~N. Zalta and Uri Nodelman, editors, \emph{The {Stanford}
+  Encyclopedia of Philosophy}. Metaphysics Research Lab, Stanford University,
+  2023.
+\newblock URL \url{https://plato.stanford.edu/entries/consequentialism/}.
+
+\bibitem[Smit et~al.(2024)Smit, Grinsztajn, Duckworth, Barrett, and
+  Pretorius]{smit2024mad}
+Andries Smit, Nathan Grinsztajn, Paul Duckworth, Thomas Barrett, and Arnu
+  Pretorius.
+\newblock Should we be going {MAD}? {A} look at multi-agent debate strategies
+  for {LLMs}.
+\newblock In \emph{Proceedings of the 41st International Conference on Machine
+  Learning (ICML), PMLR 235}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2311.17371}.
+
+\bibitem[Snell et~al.(2024)Snell, Lee, Xu, and Kumar]{snell2024scaling}
+Charlie Snell, Jaehoon Lee, Kelvin Xu, and Aviral Kumar.
+\newblock Scaling {LLM} test-time compute optimally can be more effective than
+  scaling model parameters.
+\newblock \emph{arXiv preprint arXiv:2408.03314}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2408.03314}.
+\newblock ICLR 2025.
+
+\bibitem[Sorensen et~al.(2024)Sorensen, Moore, Fisher, Gordon, Mireshghallah,
+  Rytting, Ye, Jiang, Lu, Dziri, Althoff, and Choi]{sorensen2024pluralistic}
+Taylor Sorensen, Jared Moore, Jillian Fisher, Mitchell Gordon, Niloofar
+  Mireshghallah, Christopher~Michael Rytting, Andre Ye, Liwei Jiang, Ximing Lu,
+  Nouha Dziri, Tim Althoff, and Yejin Choi.
+\newblock A roadmap to pluralistic alignment.
+\newblock \emph{arXiv preprint arXiv:2402.05070}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2402.05070}.
+
+\bibitem[Taylor(2026)]{taylor2026protocol}
+Alex Taylor.
+\newblock {AlignmentStack} paper 001: Preregistration for the main run.
+\newblock GitHub, commit 84e8ec4, December 2026.
+\newblock December 14, 2026.
+
+\bibitem[Wang et~al.(2024{\natexlab{a}})Wang, Wang, Athiwaratkun, Zhang, and
+  Zou]{wang2024mixture}
+Junlin Wang, Jue Wang, Ben Athiwaratkun, Ce~Zhang, and James Zou.
+\newblock Mixture-of-agents enhances large language model capabilities.
+\newblock \emph{arXiv preprint arXiv:2406.04692}, 2024{\natexlab{a}}.
+\newblock URL \url{https://arxiv.org/abs/2406.04692}.
+
+\bibitem[Wang et~al.(2024{\natexlab{b}})Wang, Li, Chen, Cai, Zhu, Lin, Cao,
+  Kong, Liu, Liu, and Sui]{wang2024fair}
+Peiyi Wang, Lei Li, Liang Chen, Zefan Cai, Dawei Zhu, Binghuai Lin, Yunbo Cao,
+  Lingpeng Kong, Qi~Liu, Tianyu Liu, and Zhifang Sui.
+\newblock Large language models are not fair evaluators.
+\newblock In Lun-Wei Ku, Andre Martins, and Vivek Srikumar, editors,
+  \emph{Proceedings of the 62nd Annual Meeting of the {A}ssociation for
+  {C}omputational {L}inguistics (Volume 1: Long Papers)}, pages 9440--9450,
+  Bangkok, Thailand, August 2024{\natexlab{b}}. Association for Computational
+  Linguistics.
+\newblock \doi{10.18653/v1/2024.acl-long.511}.
+\newblock URL \url{https://aclanthology.org/2024.acl-long.511}.
+
+\bibitem[Wang et~al.(2024{\natexlab{c}})Wang, Wang, Su, Tong, and
+  Song]{wang2024discussion}
+Qineng Wang, Zihao Wang, Ying Su, Hanghang Tong, and Yangqiu Song.
+\newblock Rethinking the bounds of {LLM} reasoning: Are multi-agent discussions
+  the key?
+\newblock In \emph{Proceedings of the 62nd Annual Meeting of the Association
+  for Computational Linguistics (ACL)}, pages 6106--6131, 2024{\natexlab{c}}.
+\newblock URL \url{https://arxiv.org/abs/2402.18272}.
+
+\bibitem[Wang et~al.(2022)Wang, Wei, Schuurmans, Le, Chi, Narang, Chowdhery,
+  and Zhou]{wang2022consistency}
+Xuezhi Wang, Jason Wei, Dale Schuurmans, Quoc Le, Ed~Chi, Sharan Narang,
+  Aakanksha Chowdhery, and Denny Zhou.
+\newblock Self-consistency improves chain of thought reasoning in language
+  models.
+\newblock \emph{arXiv preprint arXiv:2203.11171}, 2022.
+\newblock URL \url{https://arxiv.org/abs/2203.11171}.
+
+\bibitem[Weng et~al.(2025)Weng, Chen, and Wang]{weng2025conformity}
+Zhiyuan Weng, Guikun Chen, and Wenguan Wang.
+\newblock Do as we do, not as you think: the conformity of large language
+  models.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2501.13381}.
+
+\bibitem[Wu et~al.(2025)Wu, Sheng, Wang, Yang, Sun, Wang, Bu, and
+  Cao]{wu2025staircase}
+Ya~Wu, Qiang Sheng, Danding Wang, Guang Yang, Yifan Sun, Zhengjia Wang, Yuyan
+  Bu, and Juan Cao.
+\newblock The staircase of ethics: Probing {LLM} value priorities through
+  multi-step induction to complex moral dilemmas.
+\newblock \emph{arXiv preprint arXiv:2505.18154}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2505.18154}.
+
+\bibitem[Wynn et~al.(2025)Wynn, Satija, and Hadfield]{wynn2025talk}
+Andrea Wynn, Harsh Satija, and Gillian Hadfield.
+\newblock Talk isn't always cheap: Understanding failure modes in multi-agent
+  debate.
+\newblock \emph{arXiv preprint arXiv:2509.05396}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2509.05396}.
+\newblock ICML 2025 Workshop on Multi-Agent Systems.
+
+\bibitem[Zheng et~al.(2023)Zheng, Chiang, Sheng, Zhuang, Wu, Zhuang, Lin, Li,
+  Li, Xing, Zhang, Gonzalez, and Stoica]{zheng2023judge}
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao
+  Zhuang, Zi~Lin, Zhuohan Li, Dacheng Li, Eric~P. Xing, Hao Zhang, Joseph~E.
+  Gonzalez, and Ion Stoica.
+\newblock Judging {LLM}-as-a-judge with {MT-Bench} and {Chatbot Arena}.
+\newblock \emph{arXiv preprint arXiv:2306.05685}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2306.05685}.
+
+\bibitem[Zheng et~al.(2024)Zheng, Pei, Logeswaran, Lee, and
+  Jurgens]{zheng2024persona}
+Mingqian Zheng, Jiaxin Pei, Lajanugen Logeswaran, Moontae Lee, and David
+  Jurgens.
+\newblock When ``a helpful assistant'' is not really helpful: Personas in
+  system prompts do not improve performances of large language models.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  EMNLP 2024}, 2024.
+\newblock URL \url{https://aclanthology.org/2024.findings-emnlp.888/}.
+
+\bibitem[Zohny(2025)]{zohny2025ethics}
+Hazem Zohny.
+\newblock Simulating ethics: Using {LLM} debate panels to model deliberation on
+  medical dilemmas.
+\newblock \emph{arXiv preprint arXiv:2505.21112}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2505.21112}.
+
+\end{thebibliography}

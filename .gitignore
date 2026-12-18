@@ -15,3 +15,6 @@ frontend/dist/
 # The released research data and its reproduction (scripts/export_research_data.py, reproduce_results.py)
 /release/
 /reproduced/
+# The virtual environment of docs/REPRODUCIBILITY.md, and database dumps anywhere in the tree
+/reproduction_env/
+*.dump

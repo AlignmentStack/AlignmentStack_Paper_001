@@ -1,4 +1,6 @@
 # For scripts/validate_research_data.py and scripts/reproduce_results.py, which work from the released
 # research data alone (no database or API access). The same versions as backend/requirements.txt.
+# Python 3.12 or newer (numpy 2.5.5 needs it); tested with 3.12.14, 3.13.18 and 3.14.4 on Linux x86-64.
+# scripts/download_morebench.py needs only the standard library.
 numpy==2.5.5
 matplotlib==3.11.2
